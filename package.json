@@ -1,0 +1,32 @@
+{
+  "name": "opencode-desktop-projects-sidebar",
+  "version": "0.1.0",
+  "description": "A project and conversation fork tree for the OpenCode Desktop sidebar.",
+  "type": "module",
+  "exports": {
+    "./gui-experimental": "./dist/gui-experimental.cjs"
+  },
+  "files": ["dist/gui-experimental.cjs", "THIRD_PARTY_NOTICES.md"],
+  "scripts": {
+    "build": "vite build",
+    "zip": "node scripts/zip.mjs",
+    "dev": "vite build --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.4.2"
+  },
+  "devDependencies": {
+    "@lobehub/icons-static-svg": "1.107.0",
+    "@opencode/client": "2.4.2",
+    "@types/node": "^22.0.0",
+    "effect": "4.1.0",
+    "solid-js": "^1.9.0",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.6",
+    "vite-plugin-solid": "^2.11.17"
+  }
+}

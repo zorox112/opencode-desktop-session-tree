@@ -1,0 +1,475 @@
+/* Only hide the adjacent native strip once the replacement actually rendered. */
+#vertical-tabs-sidebar .ocft-host:has(.ocft-tree) + .flex.min-h-0.flex-1.flex-col.gap-1,
+#vertical-tabs-sidebar div:has(> [data-slot="sidebar-search-input"]):has(+ .ocft-host .ocft-tree),
+#vertical-tabs-sidebar:has(.ocft-host .ocft-tree) [data-action="vertical-tabs-new-session"] {
+  display: none;
+}
+
+.ocft-host {
+  --ocft-text: var(--v2-text-text-base, CanvasText);
+  --ocft-subtle: var(--v2-text-text-muted, GrayText);
+  --ocft-hover: var(--v2-overlay-simple-overlay-hover, #8882);
+  --ocft-selected: var(--v2-overlay-simple-overlay-pressed, #8883);
+  --ocft-line: var(--v2-border-border-muted, #8884);
+  --ocft-focus: var(--v2-border-border-focus, Highlight);
+  --ocft-target: 32px;
+  --ocft-step: 16px;
+  --ocft-arrow: 20px;
+  --ocft-icon: 16px;
+  --ocft-gap: 6px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  flex: 0 0 auto;
+  color: var(--ocft-text);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  -webkit-app-region: no-drag;
+  user-select: none;
+}
+
+.ocft-host:has(.ocft-tree) {
+  flex: 1 1 0;
+}
+
+.ocft-host button {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.ocft-host button:focus-visible {
+  outline: 1px solid var(--ocft-focus);
+  outline-offset: -1px;
+}
+
+.ocft-host button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ocft-host svg { flex: none; pointer-events: none; }
+
+.ocft-toolbar {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: 4px;
+  margin: 0 6px 8px 0;
+  color: var(--ocft-subtle);
+}
+
+.ocft-toolbar .ocft-add-project {
+  height: var(--ocft-target);
+  justify-content: start;
+  padding-inline: 4px 8px;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.ocft-heading {
+  padding-inline-start: 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ocft-switch {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  background: var(--ocft-hover);
+  border-radius: 9px;
+}
+
+.ocft-switch button {
+  width: 30px;
+  height: 28px;
+  color: var(--ocft-subtle);
+}
+
+.ocft-toolbar button:enabled:hover {
+  background: var(--ocft-hover);
+  color: var(--ocft-text);
+}
+.ocft-switch button[aria-pressed="true"],
+.ocft-switch button[aria-pressed="true"]:hover {
+  background: var(--v2-background-bg-base, Canvas);
+  color: var(--ocft-text);
+  box-shadow: 0 1px 3px #0001, 0 0 0 1px var(--ocft-line);
+}
+
+@container (width < 226px) {
+  .ocft-toolbar .ocft-add-project {
+    font-size: 12px;
+    gap: 6px;
+    padding-inline: 8px 2px;
+  }
+  .ocft-switch button { width: 28px; }
+}
+@container (width < 204px) {
+  .ocft-toolbar .ocft-add-project { padding-inline: 5px 0; }
+  .ocft-toolbar .ocft-add-project svg { display: none; }
+}
+
+.ocft-tree {
+  container-type: inline-size;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding-inline-end: 6px;
+  scrollbar-width: thin;
+  scroll-padding: calc(var(--ocft-target) + 2px) 0 6px;
+}
+
+.ocft-host .ocft-notice {
+  padding: 12px 6px;
+  font-size: 12px;
+  color: var(--ocft-subtle);
+}
+
+.ocft-host button.ocft-notice:hover { color: var(--ocft-text); }
+.ocft-tree :is(ul, li) { margin: 0; padding: 0; list-style: none; }
+.ocft-tree .ocft-project + .ocft-project { margin-top: 4px; }
+.ocft-tree .ocft-project:has(> ul) + .ocft-project { margin-top: 8px; }
+
+.ocft-row {
+  --ocft-action: 0;
+  --ocft-badge: 0px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--ocft-target);
+  border-radius: 8px;
+}
+
+/* Actions take space only when visible. A live status keeps the same
+   trailing column, even when the pointer reveals the action beside it. */
+.ocft-row:is(:hover, :has(:focus-visible), .ocft-selected),
+.ocft-current-project,
+.ocft-project:only-child > .ocft-project-heading,
+.ocft-project-heading:has(.ocft-add .ocft-spinner) { --ocft-action: 1; }
+@media (hover: none) { .ocft-row { --ocft-action: 1; } }
+.ocft-row:has(.ocft-status:not(.ocft-quiet)),
+.ocft-row:is(:hover, :has(:focus-visible)):has(.ocft-status) { --ocft-badge: 26px; }
+
+.ocft-row .ocft-name {
+  flex: 1 1 0;
+  height: 100%;
+  justify-content: start;
+  padding-inline-end: calc(6px + var(--ocft-badge) + var(--ocft-action) * var(--ocft-target));
+}
+
+.ocft-tree .ocft-project-heading {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--v2-background-bg-deep, Canvas);
+  border-radius: 0;
+}
+
+.ocft-project-heading .ocft-name,
+.ocft-archive .ocft-archive-toggle {
+  gap: 0;
+  font-weight: 500;
+  color: var(--ocft-text);
+}
+.ocft-current-project .ocft-name { font-weight: 560; }
+.ocft-tree .ocft-current-project .ocft-name[aria-expanded="false"] {
+  background: var(--ocft-selected);
+}
+
+.ocft-chevron, .ocft-grip {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  flex: 0 0 var(--ocft-arrow);
+  color: var(--ocft-subtle);
+}
+.ocft-grip { flex-basis: var(--ocft-icon); }
+.ocft-project-heading :is(.ocft-label, .ocft-server),
+.ocft-archive-toggle :is(.ocft-label, .ocft-count) { margin-inline-start: var(--ocft-gap); }
+.ocft-project-heading .ocft-name:disabled { opacity: 1; }
+.ocft-tree:not(.ocft-reordering) .ocft-project-heading:hover .ocft-name:enabled { background: var(--ocft-hover); }
+.ocft-project-heading .ocft-movable { touch-action: none; }
+.ocft-movable .ocft-grip, .ocft-movable:not([aria-expanded]) { cursor: grab; }
+.ocft-movable:is(:hover, :focus-visible) .ocft-grip > * { display: none; }
+.ocft-movable:is(:hover, :focus-visible) .ocft-grip::before {
+  content: "";
+  width: 10px;
+  height: 15px;
+  background: radial-gradient(circle, currentColor 1.1px, transparent 1.35px) 0 0 / 5px 5px;
+}
+
+/* Keep every heading and subtree in place until the drop. */
+.ocft-reordering { overflow-anchor: none; }
+.ocft-reordering, .ocft-reordering .ocft-row .ocft-name, .ocft-reordering .ocft-movable .ocft-grip { cursor: grabbing; }
+.ocft-dragging .ocft-project-heading .ocft-name {
+  background: var(--ocft-hover);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ocft-focus) 45%, transparent);
+}
+.ocft-dragging .ocft-grip { color: var(--ocft-focus); }
+.ocft-dragging > ul { opacity: 0.6; }
+.ocft-drop-line {
+  position: absolute;
+  z-index: 3;
+  inset-inline: 8px 10px;
+  margin-top: -1px;
+  height: 2px;
+  border-radius: 2px;
+  color: var(--ocft-focus);
+  background: currentColor;
+  pointer-events: none;
+}
+.ocft-drop-line::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -3px;
+  top: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ocft-drop-line[data-edge]::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 0;
+  width: 8px;
+  height: 8px;
+  border-inline-end: 2px solid;
+  border-block-end: 2px solid;
+}
+.ocft-drop-line[data-edge="top"]::after { top: 3px; rotate: 225deg; }
+.ocft-drop-line[data-edge="bottom"]::after { bottom: 3px; rotate: 45deg; }
+
+/* Top-level model marks align with the project label. Only forks indent further. */
+.ocft-children > li {
+  position: relative;
+  --ocft-indent: min((var(--ocft-depth, 0) + 1) * var(--ocft-step), 30%);
+}
+@container (width < 235px) {
+  .ocft-roots { --ocft-step: 14px; --ocft-arrow: 18px; --ocft-gap: 5px; }
+}
+@container (width < 205px) {
+  .ocft-roots { --ocft-step: 12px; --ocft-arrow: 16px; }
+  .ocft-children > li { --ocft-indent: min((var(--ocft-depth, 0) + 1) * var(--ocft-step), 25%); }
+}
+.ocft-children > li::before, .ocft-children > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(var(--ocft-indent) - var(--ocft-step) + var(--ocft-arrow) / 2);
+  border-inline-start: 1px solid var(--ocft-line);
+  pointer-events: none;
+}
+.ocft-children > li::before {
+  top: 0;
+  width: 8px;
+  height: calc(var(--ocft-target) / 2);
+  border-block-end: 1px solid var(--ocft-line);
+  border-end-start-radius: 6px;
+}
+.ocft-children > li:not(:last-child)::after { inset-block: calc(var(--ocft-target) / 2 - 6px) 0; }
+.ocft-node:not(:has(> .ocft-chat > .ocft-disclosure))::before { width: calc(var(--ocft-step) + 4px); }
+
+.ocft-chat {
+  color: color-mix(in srgb, var(--ocft-text) 76%, var(--ocft-subtle));
+}
+
+.ocft-chat .ocft-name {
+  container: ocft-name / inline-size;
+  padding-inline-start: calc(var(--ocft-indent) + var(--ocft-arrow) + var(--ocft-gap));
+}
+/* Measure the space left after indentation, status and hover actions. */
+@container ocft-name (width < 96px) {
+  .ocft-count + .ocft-pin { display: none; }
+}
+@container ocft-name (width < 72px) {
+  .ocft-chat :is(.ocft-count, .ocft-pin) { display: none; }
+}
+.ocft-chat:is(:hover, .ocft-selected) {
+  background: var(--ocft-hover);
+  color: var(--ocft-text);
+}
+.ocft-chat.ocft-active {
+  background: var(--ocft-selected);
+  color: var(--ocft-text);
+  font-weight: 500;
+}
+
+.ocft-model {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--ocft-icon);
+  height: var(--ocft-icon);
+  color: var(--ocft-subtle);
+}
+.ocft-model[data-family] { color: color-mix(in srgb, currentColor 50%, var(--ocft-text)); }
+.ocft-model:is([data-family="claude"], [data-family="mistral"]) { color: light-dark(#bd5835, #e89470); }
+.ocft-model:is([data-family="deepseek"], [data-family="meta"], [data-family="gemma"]) { color: light-dark(#3264d9, #74a1ff); }
+.ocft-model:is([data-family="gemini"], [data-family="qwen"]) { color: light-dark(#6b5cda, #a899ff); }
+.ocft-fast {
+  position: absolute;
+  inset-inline-end: -3px;
+  bottom: -2px;
+  width: 8px;
+  height: 11px;
+  fill: light-dark(#ab6400, #f8c460);
+  stroke: var(--v2-background-bg-deep, Canvas);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  overflow: visible;
+}
+
+.ocft-pin { display: flex; color: var(--ocft-subtle); }
+.ocft-status {
+  position: absolute;
+  inset-inline-end: 8px;
+  inset-block-start: calc(50% - 8px);
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--ocft-subtle);
+}
+.ocft-chat:not(:hover, :has(:focus-visible)) .ocft-status.ocft-quiet { visibility: hidden; }
+.ocft-status:is([data-status="approval"], [data-status="question"]) {
+  color: var(--v2-state-fg-warning, light-dark(#a35600, #f8bc54));
+}
+.ocft-status[data-status="failed"] { color: var(--v2-state-fg-danger, light-dark(#b32922, #ff948c)); }
+.ocft-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--v2-background-bg-accent, #528dff);
+}
+.ocft-archive .ocft-archive-toggle {
+  width: 100%;
+  height: var(--ocft-target);
+  padding-inline-start: var(--ocft-indent);
+  justify-content: start;
+  font-weight: 400;
+  color: var(--ocft-subtle);
+}
+.ocft-archive-toggle > svg { width: var(--ocft-icon); }
+.ocft-archive-toggle:hover { background: var(--ocft-hover); }
+.ocft-archive .ocft-chat:not(:hover, .ocft-active, .ocft-selected) { color: var(--ocft-subtle); }
+
+.ocft-label, .ocft-server {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ocft-server { max-width: 35%; }
+.ocft-count, .ocft-server {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ocft-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.ocft-row :is(.ocft-disclosure, .ocft-add, .ocft-more) {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: var(--ocft-target);
+  height: 100%;
+  color: var(--ocft-subtle);
+}
+
+.ocft-row .ocft-disclosure {
+  inset-inline-start: calc(var(--ocft-indent) + var(--ocft-arrow) - var(--ocft-target));
+  padding-inline-start: calc(var(--ocft-target) - var(--ocft-arrow));
+}
+.ocft-row :is(.ocft-add, .ocft-more) {
+  inset-inline-end: var(--ocft-badge);
+  opacity: var(--ocft-action);
+}
+.ocft-row :is(.ocft-more, .ocft-disclosure, .ocft-add):enabled:hover {
+  color: var(--ocft-text);
+}
+.ocft-row :is(.ocft-more, .ocft-disclosure, .ocft-add):enabled:hover::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  background: var(--ocft-selected);
+  border-radius: 6px;
+}
+.ocft-row .ocft-disclosure:enabled:hover::before {
+  inset-block: 6px;
+  inset-inline: calc(var(--ocft-target) - var(--ocft-arrow)) 0;
+  border-radius: 5px;
+}
+
+.ocft-spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: ocft-rotate 0.8s linear infinite;
+}
+
+@keyframes ocft-rotate { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .ocft-spinner { animation: none; }
+}
+
+.ocft-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 188px;
+  max-width: calc(100vw - 8px);
+  max-height: calc(100vh - 8px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  color: var(--ocft-text);
+  background: var(--v2-background-bg-base, Canvas);
+  border: 1px solid var(--ocft-line);
+  border-radius: 9px;
+  box-shadow: 0 3px 14px #0002, 0 1px 3px #0001;
+  font-size: 13px;
+}
+
+.ocft-menu button {
+  width: 100%;
+  min-height: var(--ocft-target);
+  justify-content: start;
+  gap: 9px;
+  padding: 6px 9px;
+}
+
+.ocft-menu [role="separator"] {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--ocft-line);
+}
+.ocft-menu button:not(.ocft-danger) svg { color: var(--ocft-subtle); }
+.ocft-menu button.ocft-danger { color: var(--text-on-critical-weak, light-dark(#b32922, #ff948c)); }
+.ocft-menu button:enabled:is(:hover, :focus-visible) { background: var(--ocft-hover); }

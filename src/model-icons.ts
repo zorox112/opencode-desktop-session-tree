@@ -1,0 +1,15 @@
+import claude from "@lobehub/icons-static-svg/icons/claude.svg?raw"
+import codex from "@lobehub/icons-static-svg/icons/codex.svg?raw"
+import deepseek from "@lobehub/icons-static-svg/icons/deepseek.svg?raw"
+import gemini from "@lobehub/icons-static-svg/icons/gemini.svg?raw"
+import gemma from "@lobehub/icons-static-svg/icons/gemma.svg?raw"
+import grok from "@lobehub/icons-static-svg/icons/grok.svg?raw"
+import kimi from "@lobehub/icons-static-svg/icons/kimi.svg?raw"
+import meta from "@lobehub/icons-static-svg/icons/meta.svg?raw"
+import minimax from "@lobehub/icons-static-svg/icons/minimax.svg?raw"
+import mistral from "@lobehub/icons-static-svg/icons/mistral.svg?raw"
+import openai from "@lobehub/icons-static-svg/icons/openai.svg?raw"
+import qwen from "@lobehub/icons-static-svg/icons/qwen.svg?raw"
+import zai from "@lobehub/icons-static-svg/icons/zai.svg?raw"
+
+export const modelIcons = { claude, codex, deepseek, gemini, gemma, grok, kimi, meta, minimax, mistral, openai, qwen, zai }
