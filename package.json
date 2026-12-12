@@ -1,0 +1,8 @@
+{
+  "name": "opencode-desktop-projects-sidebar",
+  "version": "0.1.1",
+  "type": "module",
+  "exports": {
+    "./gui-experimental": "./dist/gui-experimental.cjs"
+  }
+}
