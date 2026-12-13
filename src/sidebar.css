@@ -153,7 +153,9 @@
 .ocft-tree .ocft-project:has(> ul) + .ocft-project { margin-top: 8px; }
 
 .ocft-row {
-  --ocft-action: 0;
+  --ocft-reveal: 0;
+  --ocft-action: var(--ocft-reveal);
+  --ocft-more: 0;
   --ocft-badge: 0px;
   position: relative;
   display: flex;
@@ -162,13 +164,12 @@
   border-radius: 8px;
 }
 
-/* Actions take space only when visible. A live status keeps the same
-   trailing column, even when the pointer reveals the action beside it. */
-.ocft-row:is(:hover, :has(:focus-visible), .ocft-selected),
+/* Actions take space only when visible. */
+.ocft-row:is(:hover, :has(:focus-visible), .ocft-selected) { --ocft-reveal: 1; }
+@media (hover: none) { .ocft-row { --ocft-reveal: 1; } }
 .ocft-current-project,
 .ocft-project:only-child > .ocft-project-heading,
 .ocft-project-heading:has(.ocft-add .ocft-spinner) { --ocft-action: 1; }
-@media (hover: none) { .ocft-row { --ocft-action: 1; } }
 .ocft-row:has(.ocft-status:not(.ocft-quiet)),
 .ocft-row:is(:hover, :has(:focus-visible)):has(.ocft-status) { --ocft-badge: 26px; }
 
@@ -176,10 +177,11 @@
   flex: 1 1 0;
   height: 100%;
   justify-content: start;
-  padding-inline-end: calc(6px + var(--ocft-badge) + var(--ocft-action) * var(--ocft-target));
+  padding-inline-end: calc(6px + var(--ocft-badge) + (var(--ocft-action) + var(--ocft-more)) * var(--ocft-target));
 }
 
 .ocft-tree .ocft-project-heading {
+  --ocft-more: var(--ocft-reveal);
   position: sticky;
   top: 0;
   z-index: 2;
@@ -187,8 +189,7 @@
   border-radius: 0;
 }
 
-.ocft-project-heading .ocft-name,
-.ocft-archive .ocft-archive-toggle {
+.ocft-project-heading .ocft-name {
   gap: 0;
   font-weight: 500;
   color: var(--ocft-text);
@@ -206,10 +207,9 @@
   color: var(--ocft-subtle);
 }
 .ocft-grip { flex-basis: var(--ocft-icon); }
-.ocft-project-heading :is(.ocft-label, .ocft-server),
-.ocft-archive-toggle :is(.ocft-label, .ocft-count) { margin-inline-start: var(--ocft-gap); }
-.ocft-project-heading .ocft-name:disabled { opacity: 1; }
-.ocft-tree:not(.ocft-reordering) .ocft-project-heading:hover .ocft-name:enabled { background: var(--ocft-hover); }
+.ocft-project-heading :is(.ocft-label, .ocft-server) { margin-inline-start: var(--ocft-gap); }
+.ocft-tree:not(.ocft-reordering) .ocft-project-heading:is(:hover, .ocft-selected) .ocft-name { background: var(--ocft-hover); }
+.ocft-project-heading .ocft-name:not([aria-expanded], .ocft-movable) { cursor: default; }
 .ocft-project-heading .ocft-movable { touch-action: none; }
 .ocft-movable .ocft-grip, .ocft-movable:not([aria-expanded]) { cursor: grab; }
 .ocft-movable:is(:hover, :focus-visible) .ocft-grip > * { display: none; }
@@ -299,6 +299,28 @@
   container: ocft-name / inline-size;
   padding-inline-start: calc(var(--ocft-indent) + var(--ocft-arrow) + var(--ocft-gap));
 }
+.ocft-extras { display: none; }
+.ocft-extras:has(> *) {
+  display: flex;
+  flex: none;
+  order: 1;
+  gap: 2px;
+  padding-inline-end: 4px;
+}
+/* The hovered action must never replace a clickable badge under the pointer.
+   Keep extensions on the outside and reveal the archive button to their left. */
+.ocft-chat:has(> .ocft-extras > *) .ocft-name { padding-inline-end: 3px; }
+.ocft-chat:has(> .ocft-extras > *) .ocft-status {
+  position: static;
+  flex: none;
+  margin-inline: auto 4px;
+}
+.ocft-chat:has(> .ocft-extras > *) > button.ocft-archive {
+  position: relative;
+  width: calc(var(--ocft-action) * var(--ocft-target));
+  flex: none;
+  overflow: hidden;
+}
 /* Measure the space left after indentation, status and hover actions. */
 @container ocft-name (width < 96px) {
   .ocft-count + .ocft-pin { display: none; }
@@ -353,6 +375,9 @@
   height: 16px;
   color: var(--ocft-subtle);
 }
+.ocft-chat .ocft-status {
+  inset-inline-end: calc(8px + var(--ocft-action) * var(--ocft-badge));
+}
 .ocft-chat:not(:hover, :has(:focus-visible)) .ocft-status.ocft-quiet { visibility: hidden; }
 .ocft-status:is([data-status="approval"], [data-status="question"]) {
   color: var(--v2-state-fg-warning, light-dark(#a35600, #f8bc54));
@@ -364,17 +389,6 @@
   border-radius: 50%;
   background: var(--v2-background-bg-accent, #528dff);
 }
-.ocft-archive .ocft-archive-toggle {
-  width: 100%;
-  height: var(--ocft-target);
-  padding-inline-start: var(--ocft-indent);
-  justify-content: start;
-  font-weight: 400;
-  color: var(--ocft-subtle);
-}
-.ocft-archive-toggle > svg { width: var(--ocft-icon); }
-.ocft-archive-toggle:hover { background: var(--ocft-hover); }
-.ocft-archive .ocft-chat:not(:hover, .ocft-active, .ocft-selected) { color: var(--ocft-subtle); }
 
 .ocft-label, .ocft-server {
   min-width: 0;
@@ -391,7 +405,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ocft-row :is(.ocft-disclosure, .ocft-add, .ocft-more) {
+.ocft-row > button:not(.ocft-name) {
   position: absolute;
   display: grid;
   place-items: center;
@@ -404,21 +418,25 @@
   inset-inline-start: calc(var(--ocft-indent) + var(--ocft-arrow) - var(--ocft-target));
   padding-inline-start: calc(var(--ocft-target) - var(--ocft-arrow));
 }
-.ocft-row :is(.ocft-add, .ocft-more) {
-  inset-inline-end: var(--ocft-badge);
-  opacity: var(--ocft-action);
+.ocft-row .ocft-add { inset-inline-end: var(--ocft-badge); }
+.ocft-row .ocft-archive { inset-inline-end: 0; }
+.ocft-row :is(.ocft-add, .ocft-archive) { opacity: var(--ocft-action); }
+.ocft-row :is(.ocft-add, .ocft-archive):disabled { opacity: calc(0.5 * var(--ocft-action)); }
+.ocft-row .ocft-more {
+  inset-inline-end: calc(var(--ocft-badge) + var(--ocft-target));
+  opacity: var(--ocft-more);
 }
-.ocft-row :is(.ocft-more, .ocft-disclosure, .ocft-add):enabled:hover {
+.ocft-row > button:not(.ocft-name):enabled:hover {
   color: var(--ocft-text);
 }
-.ocft-row :is(.ocft-more, .ocft-disclosure, .ocft-add):enabled:hover::before {
+.ocft-row > button:not(.ocft-name):enabled:hover::before {
   content: "";
   position: absolute;
   inset: 4px;
   background: var(--ocft-selected);
   border-radius: 6px;
 }
-.ocft-row .ocft-disclosure:enabled:hover::before {
+.ocft-row button.ocft-disclosure:enabled:hover::before {
   inset-block: 6px;
   inset-inline: calc(var(--ocft-target) - var(--ocft-arrow)) 0;
   border-radius: 5px;

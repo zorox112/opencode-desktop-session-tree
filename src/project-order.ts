@@ -1,3 +1,7 @@
+export function sameOrder(a: readonly string[], b: readonly string[]) {
+  return a === b || (a.length === b.length && a.every((key, i) => key === b[i]))
+}
+
 // New projects go first. Keep saved keys for temporarily unavailable servers
 // in the order, but only render keys that exist in the current tree.
 export function projectOrder(available: readonly string[], saved: readonly string[], previous: readonly string[]) {

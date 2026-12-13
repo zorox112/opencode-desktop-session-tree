@@ -1,22 +1,19 @@
-import type { SessionInfo } from "@opencode/client"
-import { createKeyed, type ServerRef } from "@opencode/plugin/gui"
-import { createEffect, createMemo, createSignal, For, mapArray, Match, onCleanup, Show, Switch } from "solid-js"
-import { unwrap } from "solid-js/store"
+import { createKeyed } from "@opencode/plugin/gui"
+import { createMemo, ErrorBoundary, For, Match, onCleanup, Show, Switch } from "solid-js"
+import { ChatBadges } from "./chat-badges"
 import type { SidebarContext } from "./gui"
-import { createChatMenu } from "./menu"
-import { modelBadge } from "./model"
+import { createRowMenu } from "./menu"
 import { createProjectDrag } from "./project-drag"
-import { moveProject, projectOrder } from "./project-order"
-import { createSessionIndex } from "./sessions"
-import { branchBadge, liveStatus, resultStatus, type Badge } from "./status"
-import { ancestors, buildTree, type Row } from "./tree"
+import { branchBadge, type Badge } from "./status"
+import { projectPathKey, type ChatRow, type ProjectRow } from "./tree"
+import type { TreeState } from "./tree-state"
 
 type Indicator = Badge["status"] | "interrupted"
 
 // Browse the visible rows without opening a tab until Enter is pressed.
 function navigateTree(event: KeyboardEvent & { currentTarget: HTMLUListElement }) {
   if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.defaultPrevented) return
-  const primary = ".ocft-name:enabled, .ocft-archive-toggle"
+  const primary = ".ocft-name"
   const item = (event.target as Element).closest("li")
   const button = item?.querySelector<HTMLButtonElement>(primary)
   if (!item || !button || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return
@@ -38,57 +35,19 @@ function navigateTree(event: KeyboardEvent & { currentTarget: HTMLUListElement }
   }
 }
 
-export function SessionTree(props: { ctx: SidebarContext }) {
-  const { ctx } = props
+export function SessionTree(props: { ctx: SidebarContext; state: TreeState }) {
+  const { ctx, state } = props
   const { ui } = ctx
   const view = ctx.stores.view
-  const indexes = createMemo(mapArray(
-    () => ctx.servers.list().map((id) => ctx.servers.get(id)).filter((s): s is ServerRef => !!s),
-    createSessionIndex,
-  ))
-  const indexFor = (server: string) => indexes().find((index) => index.server.id === server)
-  const tree = createMemo(() => buildTree(indexes().map(({ server, projects, sessions }) => ({
-    server: server.id,
-    projects: projects(),
-    folders: server.builtin ? ctx.stores.folders.value : undefined,
-    sessions: sessions(),
-  })), ctx.stores.marks.value.pinned))
-  const savedOrder = ctx.stores.projectOrder
-  const order = createMemo<string[]>((previous) => projectOrder(tree().projects, savedOrder.value, previous), [])
-  const projects = createMemo(() => order().filter((key) => tree().rows.has(key)))
+  const { indexes, tree, projects, current, currentPath, collapsed, toggle, statusOf } = state
+  const { creating, createChat, archiving } = state.actions
   let pane!: HTMLDivElement
-  const drag = createProjectDrag(() => pane, projects, (source, target) => {
-    const next = moveProject(order(), source, target)
-    if (next) savedOrder.set(next)
-  })
-  // The tab can already be active before its session screen has mounted.
-  const current = createMemo(() => ctx.sessions.current()?.key ?? ctx.tabs.list().find((tab) => tab.active)?.session?.key)
-  const currentPath = createMemo(() => ancestors(tree().rows, current() ?? ""))
-  const collapsed = createMemo(() => new Set(view.value.collapsed))
-  const [creating, setCreating] = createSignal<string>()
-  const menu = createChatMenu(ctx, openCreated, indexFor)
-
-  createEffect(() => {
-    const session = ctx.sessions.current()
-    const picked = ctx.screen.current()?.composer.model()
-    if (!session?.server.connected || !picked) return
-    indexFor(session.server.id)?.selectModel(session.id, {
-      id: picked.modelID, providerID: picked.providerID, variant: picked.variant,
-    })
-  })
-
-  function statusOf(row: Row): Badge["status"] | undefined {
-    const server = ctx.servers.get(row.server)
-    if (server?.connected) {
-      const live = liveStatus(server.data.session, row.sessionID!)
-      if (live) return live
-    }
-    if (menu.pending() === row.key) return "forking"
-    return resultStatus(row, current() === row.key, menu.manuallyUnread(row.key))
-  }
+  const drag = createProjectDrag(() => pane, projects, state.move)
+  const menu = createRowMenu(ctx, state)
+  const extensions = createMemo(() => ctx.list(ChatBadges))
 
   function badgeTitle(badge: Badge) {
-    return `${badge.row.title || ctx.t("untitled")} — ${ctx.t(`status.${badge.status}`)}`
+    return `${state.chat(badge.row).title?.trim() || ctx.t("untitled")} — ${ctx.t(`status.${badge.status}`)}`
   }
 
   function StatusMark(props: { state: Indicator; quiet?: boolean; label: string }) {
@@ -109,42 +68,6 @@ export function SessionTree(props: { ctx: SidebarContext }) {
     )
   }
 
-  function toggle(key: string) {
-    const next = new Set(collapsed())
-    if (!next.delete(key)) next.add(key)
-    view.set({ ...view.value, collapsed: [...next] })
-  }
-
-  function openCreated(server: ServerRef, chat: SessionInfo) {
-    server.data.session.remember(chat)
-    indexFor(server.id)?.remember(chat)
-    ctx.tabs.open({ server: server.id, id: chat.id }, { focus: true })
-  }
-
-  async function createChat(project: Row) {
-    const server = ctx.servers.get(project.server)
-    if (!server?.connected || creating()) return
-    setCreating(project.key)
-    try {
-      // A shell draft can inherit the last selected workspace. Bind the session
-      // to the clicked project's directory before navigating to it.
-      const chat = await server.client.session.create(
-        { location: { directory: project.directory } },
-        { signal: ctx.signal },
-      )
-      if (!ctx.signal.aborted) openCreated(server, chat)
-    } catch (error) {
-      if (!ctx.signal.aborted) ctx.toast.show({
-        variant: "error", title: ctx.t("createFailed"),
-        description: error instanceof Error ? error.message : String(error),
-      })
-    } finally {
-      setCreating(undefined)
-    }
-  }
-
-  createKeyed(current, (key) => menu.clearUnread(key))
-
   // Reveal the path once on navigation, not on every refresh of the same chat.
   createKeyed(() => {
     const key = current()
@@ -160,25 +83,30 @@ export function SessionTree(props: { ctx: SidebarContext }) {
   })
 
   function Project(props: { id: string }) {
-    const row = () => tree().rows.get(props.id)!
+    const row = () => tree().rows.get(props.id) as ProjectRow
     const server = () => ctx.servers.get(row().server)
-    const expanded = () => !collapsed().has(props.id)
-    const archive = () => tree().archives.get(props.id) ?? []
-    const [archiveOpen, setArchiveOpen] = createSignal(false)
-    const hasChats = () => row().children.length > 0 || archive().length > 0
+    const expanded = () => !collapsed(props.id)
+    const hasChats = () => row().children.length > 0
+    const selected = () => menu.isSelected(props.id)
+    const actions = () => ctx.t("projectActions", { name: row().title })
     const badge = createMemo(() => !expanded() && branchBadge(row(), tree().rows, true, statusOf))
     const createLabel = () => ctx.t("newIn", { name: row().title || row().directory })
     return (
       <li class="ocft-project" classList={{ "ocft-dragging": drag.dragging() === props.id }}>
-        <div class="ocft-row ocft-project-heading" classList={{ "ocft-current-project": currentPath().has(props.id) }}>
+        <div
+          class="ocft-row ocft-project-heading"
+          classList={{ "ocft-current-project": currentPath().has(props.id), "ocft-selected": selected() }}
+          data-project={projectPathKey(row().server, row().directory)}
+          onContextMenu={(event) => menu.show(event, row())}
+          onKeyDown={(event) => menu.keydown(event, row)}
+        >
           <button
             type="button"
             class="ocft-name"
             title={row().directory}
             classList={{ "ocft-movable": projects().length > 1 }}
-            disabled={!hasChats() && projects().length < 2}
             aria-expanded={hasChats() ? expanded() : undefined}
-            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Shift+F10"
             onPointerDown={(event) => drag.start(event, props.id)}
             onKeyDown={(event) => drag.keydown(event, props.id)}
             onClick={(event) => {
@@ -203,6 +131,17 @@ export function SessionTree(props: { ctx: SidebarContext }) {
           </button>
           <button
             type="button"
+            class="ocft-more"
+            aria-haspopup="menu"
+            aria-expanded={selected()}
+            aria-label={actions()}
+            title={actions()}
+            onClick={(event) => menu.show(event, row())}
+          >
+            <ui.Icon name="outline-dots" />
+          </button>
+          <button
+            type="button"
             class="ocft-add"
             title={createLabel()}
             aria-label={createLabel()}
@@ -219,62 +158,36 @@ export function SessionTree(props: { ctx: SidebarContext }) {
         <Show when={hasChats() && expanded()}>
           <ul class="ocft-children">
             <For each={row().children}>{(id) => <ChatBranch id={id} depth={0} />}</For>
-            <Show when={archive().length > 0}>
-              <li class="ocft-archive">
-                <button
-                  type="button" class="ocft-archive-toggle"
-                  aria-expanded={archiveOpen()}
-                  onClick={() => setArchiveOpen((open) => !open)}
-                >
-                  <span class="ocft-chevron" aria-hidden="true">
-                    <ui.Icon name={archiveOpen() ? "chevron-down" : "chevron-right"} size="small" />
-                  </span>
-                  <ui.Icon name="archive" size="small" />
-                  <span class="ocft-label">{ctx.t("archiveFolder")}</span>
-                  <span class="ocft-count">{archive().length}</span>
-                </button>
-                <Show when={archiveOpen()}>
-                  <ul class="ocft-children">
-                    <For each={archive()}>
-                      {(chat) => <ChatBranch id={chat.key} depth={1} archived={chat} />}
-                    </For>
-                  </ul>
-                </Show>
-              </li>
-            </Show>
           </ul>
         </Show>
       </li>
     )
   }
 
-  function ChatBranch(props: { id: string; depth: number; archived?: Row }) {
-    const row = () => props.archived ?? tree().rows.get(props.id)!
-    const server = () => ctx.servers.get(row().server)
-    const active = () => current() === props.id
-    const selected = () => menu.selected()?.key === props.id
+  function ChatBranch(props: { id: string; depth: number }) {
+    const row = () => tree().rows.get(props.id) as ChatRow
+    const chat = createMemo(() => state.chat(row()))
+    // The server is part of the row key and cannot change during a re-sort.
+    const serverID = row().server
+    const server = () => ctx.servers.get(serverID)
+    const active = () => state.active(props.id)
+    const selected = () => menu.isSelected(props.id)
     const children = () => row().children
-    const expanded = () => !collapsed().has(props.id)
-    const name = () => row().title || ctx.t("untitled")
-    const model = createMemo(() => {
-      const { server: id, sessionID, directory, model: saved } = row()
-      const index = indexFor(id)
-      const ref = index?.selections[sessionID!] ?? saved
-      if (!ref) return
-      // Reuse Desktop's loaded catalog. Closed projects may only have the ID.
-      const location = index?.server.connected ? index.server.data.location : undefined
-      const models = location?.model.list({ directory }) ?? location?.model.list()
-      const providers = location?.provider.list({ directory }) ?? location?.provider.list()
-      return modelBadge(ref, unwrap(models), unwrap(providers))
+    const expanded = () => !collapsed(props.id)
+    const title = createMemo(() => chat().title?.trim())
+    const name = () => title() || ctx.t("untitled")
+    const target = () => ({
+      key: props.id, server: serverID, sessionID: chat().id, time: chat().time, title: title(),
     })
+    const model = createMemo(() => state.modelFor(serverID, chat()))
     const modelIcon = () => {
       const family = model()?.family
       return family ? ctx.icons[family] : model() ? "models" : "comment"
     }
-    const fork = createMemo(() => props.depth && !props.archived ? name().match(/^(.+) \(fork #(\d+)\)$/) : null)
+    const fork = createMemo(() => props.depth ? name().match(/^(.+) \(fork #(\d+)\)$/) : null)
     const badge = createMemo(() => branchBadge(row(), tree().rows, !expanded(), statusOf))
     const indicator = (): Indicator | undefined => {
-      const { outcome } = row()
+      const { outcome } = chat()
       return badge()?.status ?? (outcome === "succeeded" ? "done" : outcome)
     }
     const statusLabel = () => {
@@ -283,7 +196,6 @@ export function SessionTree(props: { ctx: SidebarContext }) {
       const state = indicator()
       return state ? ctx.t(`status.${state}`) : ""
     }
-    const actions = () => ctx.t("actions", { name: name() })
     const disclosure = () => ctx.t(expanded() ? "collapse" : "expand", { name: name() })
     return (
       <li class="ocft-node" style={{ "--ocft-depth": props.depth }}>
@@ -293,7 +205,8 @@ export function SessionTree(props: { ctx: SidebarContext }) {
             "ocft-active": active() || (!expanded() && currentPath().has(props.id)),
             "ocft-selected": selected(),
           }}
-          onContextMenu={(event) => menu.show(event, row())}
+          onContextMenu={(event) => menu.show(event, target())}
+          onKeyDown={(event) => menu.keydown(event, target)}
         >
           <Show when={children().length > 0}>
             <button
@@ -313,10 +226,8 @@ export function SessionTree(props: { ctx: SidebarContext }) {
             title={[name(), model()?.label, statusLabel()].filter(Boolean).join("\n")}
             aria-description={model()?.label}
             aria-current={active() ? "page" : undefined}
-            onClick={() => {
-              menu.clearUnread(props.id)
-              ctx.tabs.open({ server: row().server, id: row().sessionID! }, { focus: true })
-            }}
+            aria-keyshortcuts="Shift+F10"
+            onClick={() => state.actions.open(row())}
           >
             <span class="ocft-model" data-family={model()?.family} title={model()?.label} aria-hidden="true">
               <ui.Icon name={modelIcon()} size="small" />
@@ -328,24 +239,33 @@ export function SessionTree(props: { ctx: SidebarContext }) {
             </span>
             <span class="ocft-label" dir="auto">{fork()?.[1] ?? name()}</span>
             <Show when={fork()}>{(match) => <span class="ocft-count">#{match()[2]}</span>}</Show>
-            <Show when={!props.archived && menu.pinned(props.id)}>
+            <Show when={state.pinned(props.id)}>
               <span class="ocft-pin" role="img" aria-label={ctx.t("pinned")}><ui.Icon name="pin" size="small" /></span>
             </Show>
             <Show when={indicator()}>
               {(state) => <StatusMark state={state()} quiet={!badge()} label={statusLabel()} />}
             </Show>
           </button>
+          <Show when={extensions().length}>
+            <span class="ocft-extras">
+              <For each={extensions()}>{(extension) => (
+                <ErrorBoundary fallback={null}>
+                  <extension.Badge server={serverID} sessionID={chat().id} title={name()} />
+                </ErrorBoundary>
+              )}</For>
+            </span>
+          </Show>
           <button
             type="button"
-            class="ocft-more"
-            aria-haspopup="menu"
-            aria-expanded={selected()}
-            aria-label={actions()}
-            title={actions()}
-            disabled={!server()?.connected}
-            onClick={(event) => menu.show(event, row())}
+            class="ocft-archive"
+            aria-label={ctx.t("archiveChat", { name: name() })}
+            title={ctx.t("archive")}
+            disabled={!server()?.connected || archiving[props.id]}
+            onClick={(event) => {
+              if (event.detail <= 1) void state.actions.run("archive", target())
+            }}
           >
-            <ui.Icon name="outline-dots" />
+            <ui.Icon name="archive" />
           </button>
         </div>
         <Show when={children().length > 0 && expanded()}>

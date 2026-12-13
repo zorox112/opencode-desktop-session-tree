@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { moveProject, projectOrder, projectSlot } from "../src/project-order"
+import { moveProject, projectOrder, projectSlot } from "../src/project-order.ts"
 
 test("manual order survives activity changes, remounts and adding a project", () => {
   const first = projectOrder(["a", "b", "c"], [], [])

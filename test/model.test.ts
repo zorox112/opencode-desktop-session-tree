@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { modelBadge } from "../src/model"
+import { modelBadge } from "../src/model.ts"
 
 test("a routed model keeps its own mark and shows the actual gateway and variant", () => {
   const ref = { id: "google/gemini-4-neon", providerID: "vercel", variant: "high" }

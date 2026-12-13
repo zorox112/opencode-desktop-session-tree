@@ -3,26 +3,38 @@ import type { Project, SessionInfo } from "@opencode/client"
 export type Chat = Pick<SessionInfo, "id" | "title" | "location" | "projectID" | "parentID" | "time" | "fork" | "outcome" | "model">
 type ProjectInfo = Pick<Project, "id" | "canonical" | "name" | "time">
 
+// The snapshot can outlive a title/model change or read receipt. Keep those
+// fields off the tree's input type; read them from the live chat instead.
+export type TreeChat = Pick<Chat, "id" | "location" | "projectID" | "parentID" | "fork"> & {
+  time: Pick<Chat["time"], "updated" | "archived">
+}
+
+export function samePosition(a: Chat, b: Chat) {
+  return a.id === b.id && a.parentID === b.parentID
+    && a.projectID === b.projectID && a.location.directory === b.location.directory
+    && a.fork?.sessionID === b.fork?.sessionID && a.time.updated === b.time.updated
+    && a.time.archived === b.time.archived
+}
+
 interface Source {
   server: string
   projects: readonly ProjectInfo[]
   folders?: readonly string[]
-  sessions: readonly Chat[]
+  sessions: readonly TreeChat[]
 }
 
-export interface Row {
+interface TreeNode {
   key: string
   server: string
   directory: string
-  title?: string
-  sessionID?: string
-  model?: Chat["model"]
-  time?: Chat["time"]
-  outcome?: Chat["outcome"]
   parent?: string
   children: string[]
   count: number
 }
+
+export type ChatRow = TreeNode & { sessionID: string; title?: never }
+export type ProjectRow = TreeNode & { title: string; sessionID?: never }
+export type Row = ProjectRow | ChatRow
 
 export function sessionKey(server: string, id: string) {
   return `${server}\n${id}`
@@ -37,42 +49,99 @@ function directoryKey(directory: string) {
   return path.replace(/\/+$/, "") || "/"
 }
 
+// Unlike the row key used for sorting, visibility follows the folder even
+// when initializing Git changes its ID, or several folders share "global".
+export function projectPathKey(server: string, directory: string) {
+  return `${server}\n${directoryKey(directory)}`
+}
+
+export function partitionProjects(order: readonly string[], rows: ReadonlyMap<string, Row>, hiddenKeys: readonly string[]) {
+  const keys = new Set(hiddenKeys)
+  const visible: string[] = []
+  const hidden: ProjectRow[] = []
+  for (const id of order) {
+    const row = rows.get(id)
+    if (!row || row.sessionID !== undefined) continue
+    if (keys.size && keys.has(projectPathKey(row.server, row.directory))) hidden.push(row)
+    else visible.push(id)
+  }
+  return { visible, hidden }
+}
+
+// A folder can acquire a new project ID after Git is initialized. Resolve
+// aliases within a server, preferring a real repository over "global".
+function indexProjects(metadata: readonly ProjectInfo[]) {
+  const byID = new Map<string, ProjectInfo>()
+  const byDirectory = new Map<string, ProjectInfo>()
+  const archivedPaths = new Set<string>()
+  for (const project of metadata) {
+    byID.set(project.id, project)
+    if (!project.canonical) continue
+    const path = directoryKey(project.canonical)
+    if (project.time.archived !== undefined) {
+      archivedPaths.add(path)
+      continue
+    }
+    const current = byDirectory.get(path)
+    if (!current || (project.id !== "global" && (current.id === "global" || project.time.active > current.time.active))) {
+      byDirectory.set(path, project)
+    }
+  }
+  return { byID, byDirectory, archivedPaths }
+}
+
+interface Branch {
+  row: ChatRow
+  group: ProjectRow
+  updated: number
+  pin: number
+  forkOf?: string
+  visitedFrom?: string
+}
+
+// Attaching the most important leaf first lifts its entire path. An already
+// attached parent ends the walk; revisiting this walk breaks a malformed cycle.
+function attachBranches(chats: Map<string, Branch>) {
+  const recent = [...chats.values()].sort((a, b) =>
+    a.pin - b.pin || b.updated - a.updated || a.row.key.localeCompare(b.row.key))
+  for (const start of recent) {
+    let node = start
+    while (!node.row.parent) {
+      const { group, row, forkOf } = node
+      node.visitedFrom = start.row.key
+      const parent = forkOf ? chats.get(forkOf) : undefined
+      if (!parent || parent.group !== group || parent.visitedFrom === start.row.key) {
+        group.children.push(row.key)
+        row.parent = group.key
+        break
+      }
+      parent.row.children.push(row.key)
+      row.parent = parent.row.key
+      node = parent
+    }
+  }
+}
+
 export function buildTree(sources: readonly Source[], pinned: readonly string[] = []) {
   const rows = new Map<string, Row>()
-  const archives = new Map<string, Row[]>()
   const pins = new Map(pinned.map((key, index) => [key, index]))
-  const chats = new Map<string, { row: Row; group: Row; updated: number; forkOf?: string }>()
+  const chats = new Map<string, Branch>()
   const projectActivity = new Map<string, number>()
 
   for (const { server, sessions, projects: metadata, folders = [] } of sources) {
-    const byID = new Map(metadata.map((project) => [project.id, project]))
-    // A folder may acquire another project ID after Git is initialized.
-    // Match by path within a server, never by the display name.
-    const byDirectory = new Map<string, ProjectInfo>()
-    const archivedPaths = new Set<string>()
-    for (const project of metadata) {
-      if (!project.canonical) continue
-      const path = directoryKey(project.canonical)
-      if (project.time.archived !== undefined) {
-        archivedPaths.add(path)
-        continue
-      }
-      const current = byDirectory.get(path)
-      if (!current || (project.id !== "global" && (current.id === "global" || project.time.active > current.time.active))) {
-        byDirectory.set(path, project)
-      }
-    }
+    const { byID, byDirectory, archivedPaths } = indexProjects(metadata)
+    const groups = new Map<string, ProjectRow>()
 
-    function groupFor(id: string, directory: string) {
+    function groupFor(id: string, directory: string, knownPath?: string) {
       const original = id === "global" ? undefined : byID.get(id)
-      const path = directoryKey(original?.canonical || directory)
+      const path = knownPath ?? directoryKey(original?.canonical || directory)
       const project = byDirectory.get(path) ?? original
       const projectID = project?.id ?? id
       const key = `project\n${server}\n${projectID === "global" ? path : projectID}`
       const existing = rows.get(key)
-      if (existing) return existing
+      if (existing && existing.sessionID === undefined) return existing
       const root = project?.canonical || directory
-      const group: Row = {
+      const group: ProjectRow = {
         key, server, directory: root, title: project?.name?.trim() || folderName(root),
         children: [], count: 0,
       }
@@ -80,33 +149,39 @@ export function buildTree(sources: readonly Source[], pinned: readonly string[] 
       return group
     }
 
+    function projectFor(chat: TreeChat) {
+      const id = chat.projectID
+      const directory = chat.location.directory
+      if (id === "global") {
+        const path = directoryKey(directory)
+        if (archivedPaths.has(path) && !byDirectory.has(path)) return
+        return groupFor(id, directory, path)
+      }
+      const cached = groups.get(id)
+      if (cached) return cached
+      const project = byID.get(id)
+      if (project?.time.archived !== undefined) return
+      const group = groupFor(id, directory)
+      // Without a canonical root the same ID can resolve to different paths.
+      if (project?.canonical) groups.set(id, group)
+      return group
+    }
+
     for (const chat of sessions) {
       // parentID denotes an agent task. Only fork.sessionID is a conversation branch.
-      if (chat.parentID) continue
-      const directory = chat.location.directory
-      if (chat.projectID === "global") {
-        const path = directoryKey(directory)
-        if (archivedPaths.has(path) && !byDirectory.has(path)) continue
-      } else if (byID.get(chat.projectID)?.time.archived !== undefined) continue
+      if (chat.parentID || chat.time.archived !== undefined) continue
       const key = sessionKey(server, chat.id)
       if (chats.has(key)) continue
-      const group = groupFor(chat.projectID, directory)
-      const row: Row = {
-        key, server, directory, title: chat.title?.trim(), sessionID: chat.id,
-        time: chat.time, outcome: chat.outcome, model: chat.model, children: [], count: 0,
-      }
-      if (chat.time.archived !== undefined) {
-        const archive = archives.get(group.key) ?? []
-        archive.push(row)
-        archives.set(group.key, archive)
-        if (!projectActivity.has(group.key)) projectActivity.set(group.key, 0)
-        continue
+      const group = projectFor(chat)
+      if (!group) continue
+      const row: ChatRow = {
+        key, server, directory: chat.location.directory, sessionID: chat.id, children: [], count: 0,
       }
       projectActivity.set(group.key, Math.max(projectActivity.get(group.key) ?? 0, chat.time.updated))
       group.count++
       rows.set(key, row)
       chats.set(key, {
-        row, group, updated: chat.time.updated,
+        row, group, updated: chat.time.updated, pin: pins.get(key) ?? pins.size,
         forkOf: chat.fork && sessionKey(server, chat.fork.sessionID),
       })
     }
@@ -121,40 +196,17 @@ export function buildTree(sources: readonly Source[], pinned: readonly string[] 
     for (const directory of folders) {
       const path = directoryKey(directory)
       if (byDirectory.has(path) || archivedPaths.has(path)) continue
-      const group = groupFor("global", directory)
+      const group = groupFor("global", directory, path)
       if (!projectActivity.has(group.key)) projectActivity.set(group.key, 0)
     }
   }
 
-  for (const archive of archives.values()) {
-    archive.sort((a, b) => (b.time?.archived ?? 0) - (a.time?.archived ?? 0))
-  }
-  // A pin or a recent fork lifts its whole path without detaching it.
-  const recent = [...chats.values()].sort((a, b) =>
-    (pins.get(a.row.key) ?? pins.size) - (pins.get(b.row.key) ?? pins.size)
-    || b.updated - a.updated || a.row.key.localeCompare(b.row.key))
-  for (const chat of recent) {
-    let node = chat
-    const path = new Set<string>()
-    while (!node.row.parent) {
-      const { group, row, forkOf } = node
-      path.add(row.key)
-      const parent = forkOf ? chats.get(forkOf) : undefined
-      if (!parent || parent.group !== group || path.has(parent.row.key)) {
-        group.children.push(row.key)
-        row.parent = group.key
-        break
-      }
-      parent.row.children.push(row.key)
-      row.parent = parent.row.key
-      node = parent
-    }
-  }
+  attachBranches(chats)
   const projects = [...projectActivity].sort((a, b) => b[1] - a[1]).map(([key]) => key)
-  return { projects, rows, archives }
+  return { projects, rows }
 }
 
-export function ancestors(rows: Map<string, Row>, key: string) {
+export function ancestors(rows: ReadonlyMap<string, Row>, key: string) {
   const keys = new Set<string>()
   let parent = rows.get(key)?.parent
   while (parent) {

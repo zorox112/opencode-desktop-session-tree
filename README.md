@@ -1,20 +1,100 @@
+<div align="center">
+
 # OpenCode Desktop Session Tree
 
-A sidebar plugin for **OpenCode Desktop**. Group chats by project, follow nested session forks, and see which model is running or waiting for you. Switch back to the native list at any time.
+[![Latest release](https://img.shields.io/github/v/release/zorox112/opencode-desktop-session-tree?logo=github&labelColor=24292f&color=5468e7)](https://github.com/zorox112/opencode-desktop-session-tree/releases/latest)
+[![CI on main](https://img.shields.io/github/actions/workflow/status/zorox112/opencode-desktop-session-tree/release.yml?branch=main&label=CI&logo=githubactions&logoColor=white&labelColor=24292f)](https://github.com/zorox112/opencode-desktop-session-tree/actions/workflows/release.yml)
+[![Tested with OpenCode Desktop 2.4.2](https://img.shields.io/badge/OpenCode_Desktop-2.4.2-7c5ac2?logo=opencode&logoColor=white&labelColor=24292f)](https://opencode.ai/download)
+[![Install on macOS](https://img.shields.io/badge/macOS-24292f?logo=apple&logoColor=white)](#install-on-macos)
 
-<img src="https://raw.githubusercontent.com/zorox112/opencode-desktop-session-tree/main/docs/sidebar-light.png" alt="Project tree with nested forks, model icons and live statuses in light mode" width="306"> <img src="https://raw.githubusercontent.com/zorox112/opencode-desktop-session-tree/main/docs/sidebar-dark.png" alt="The same sidebar in dark mode" width="306">
+A sidebar plugin that groups chats by project and shows nested forks.<br>
+See which model each chat uses and which chats need your attention.
+
+**English** · [Русский](README.ru.md) &nbsp; | &nbsp; [Install](#install-on-macos) · [Usage](#using-the-tree) · [Updates](#updates-and-removal) · [Development](#development)
+
+<img src="https://raw.githubusercontent.com/zorox112/opencode-desktop-session-tree/main/docs/sidebar-light.png" alt="Light theme: a project with nested chat forks, model icons and live status indicators" width="306">
+<img src="https://raw.githubusercontent.com/zorox112/opencode-desktop-session-tree/main/docs/sidebar-dark.png" alt="Dark theme: the same project and forks" width="306">
+
+</div>
 
 ## Install on macOS
 
-Tested with OpenCode Desktop **2.4.2**. Run once in Terminal on each Mac:
+Tested with **OpenCode Desktop 2.4.2**. The `stable` branch contains the prebuilt plugin. You don't need Node.js or a GitHub account.
+
+<details>
+<summary>Already using a ZIP or a local build?</summary>
+
+- **ZIP:** Move `~/.config/opencode/plugins/opencode-desktop-projects-sidebar` out of the `plugins` directory, then run the install command below.
+- **Local build:** Replace the local path in the global `plugins` array with `github:zorox112/opencode-desktop-session-tree#stable` instead of running `plugin add` again.
+
+Both installations use the same plugin ID, `opencode-desktop-projects-sidebar`, so your tree preferences carry over.
+
+</details>
+
+Run once in Terminal on each Mac:
 
 ```sh
 /Applications/OpenCode.app/Contents/Resources/opencode-cli plugin add 'github:zorox112/opencode-desktop-session-tree#stable'
 ```
 
-Choose **Settings → General → Interface layout → Side tabs**. Use **+** on a project to create a chat, right-click a chat to fork it, and drag a project to reorder it. Hover over a model icon for its full name. The **List / Tree** switch is at the top of the sidebar.
+Choose **Settings → General → Interface layout → Side tabs**. The sidebar opens in **Tree** view. Use the **List / Tree** switch at the top to return to OpenCode's native list at any time.
 
-Keep `#stable` in the command. OpenCode [checks the branch on startup and every 24 hours](https://opencode.ai/docs/plugins#manage). The branch contains the prebuilt plugin; you don't need Node.js or a GitHub account. Sessions and project preferences stay on each Mac.
+## Using the tree
+
+| Action | How |
+| --- | --- |
+| Add a project | Click **Add project** and pick a local folder. If you have hidden projects, click **Choose folder…** first. This won't start a chat. |
+| Hide a project | Right-click the project or click **…** → **Remove from sidebar**. Your files, chats and open tabs stay intact. Click **Undo** or pick the project under **Add project → Hidden projects** to bring it back. |
+| Start a chat | Hover over a project and click **+**. The new chat opens in that folder and is saved before your first message. **+** is always visible on the current project. |
+| Create a fork | Right-click a chat or fork with at least one message, then choose **Create fork**. OpenCode copies the full conversation and opens the new branch. |
+| Browse branches | Click a project name or the arrow beside a chat to collapse or expand it. Click the chat title to open it. The tree remembers collapsed branches and your last view. |
+| Reorder projects | Drag a folder icon or project name. The line marks where the project will land. Hold near an edge to scroll. Press **Esc** or drop outside the tree to cancel. |
+| Pin a branch | Choose **Pin in project** to move a chat and its parents to the top of the project. |
+| Archive a chat | Hover over the chat and click the archive icon, or right-click and choose **Archive**. Only this chat leaves the tree. Its active forks stay visible. |
+| Restore a chat | Click **Undo** in the notification. Later, use **Search sessions** (`⌘⇧F`) to find and open the archived chat, then press `⌘⇧S` to restore it. |
+
+Right-click a chat to rename it, export it as JSON, mark it as read or unread, or permanently delete it after confirmation. Pins and manual unread marks apply only to the tree. OpenCode tracks which replies you've read.
+
+Choose **Open in list** to select the same chat in OpenCode's native sidebar, where you can close tabs and manage tab groups.
+
+The tree only loads active chats. To browse recent archives in OpenCode, choose **Settings → General → Interface layout → Inbox** and expand **Archived**. Switch back to **Side tabs** to return to the tree.
+
+### Models and live status
+
+The icon on the **left** shows the model family for that chat or fork. A lightning bolt means **Fast** mode. Hover over the icon for the model name, provider and variant. A chat outline means no model has been selected yet.
+
+| On the right | Meaning |
+| --- | --- |
+| Spinning ring | Working or creating a fork |
+| Shield | Waiting for permission |
+| Speech bubble | Waiting for your answer |
+| Blue dot | New reply or manually marked unread |
+| Red exclamation mark | Failed |
+
+Hover over a chat or focus it with the keyboard to see the archive button and the outcome of a chat you've already read. Subagent requests appear on the main chat. Collapsed projects and branches show the highest-priority status inside them.
+
+### Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Move between visible rows without opening a chat |
+| <kbd>←</kbd> / <kbd>→</kbd> | Collapse or expand a branch, or move to the parent or first child |
+| <kbd>Enter</kbd> | Open the focused chat |
+| <kbd>Shift</kbd> + <kbd>F10</kbd> | Open the menu for the focused project or chat |
+| <kbd>⌥</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> | Move the focused project up or down (Option / Alt) |
+
+<details>
+<summary>How the tree groups and sorts chats</summary>
+
+- Project headings stay visible as you scroll through their chats. Dragging leaves branches open and changes the order only when you drop. The tree saves your project order and adds new projects at the top.
+- Recent activity moves a branch up together with its parents. Existing forks appear automatically when OpenCode provides `fork.sessionID`. If the parent is archived, missing or in another project, the fork stays visible at the project root. Restoring the parent puts its forks back underneath it.
+- The tree hides archived projects and subagent sessions. It combines active project IDs for the same folder on the same server. Git repositories without a first commit can share OpenCode's `global` ID, so the tree tracks those folders separately by path.
+
+</details>
+
+## Updates and removal
+
+Keep `#stable` for [automatic updates](https://opencode.ai/docs/plugins#manage). OpenCode checks the branch on startup and every 24 hours. Installing the plugin on another Mac doesn't transfer your chats or tree preferences.
 
 To update immediately, use **Settings → Extensions → Plugins** or run:
 
@@ -22,57 +102,35 @@ To update immediately, use **Settings → Extensions → Plugins** or run:
 /Applications/OpenCode.app/Contents/Resources/opencode-cli plugin update 'github:zorox112/opencode-desktop-session-tree#stable'
 ```
 
-To uninstall, replace `update` with `remove`. To pin a specific [release](https://github.com/zorox112/opencode-desktop-session-tree/releases), replace `#stable` in the global `plugins` entry with its exact tag, for example `#v0.1.1`.
-
-## Установка и обновления
-
-Выполните команду `plugin add` выше один раз на каждом Mac. В OpenCode Desktop выберите **Настройки → Основные → Макет интерфейса → Вкладки сбоку**. Вверху панели появится переключатель **Список / Дерево**.
-
-OpenCode проверяет обновления `#stable` при запуске и затем раз в сутки. Чтобы получить новую версию сразу, используйте `plugin update` выше. Проекты, история чатов и настройки дерева остаются локальными.
-
-Если плагин уже установлен из ZIP, перед переходом на `#stable` перенесите папку `~/.config/opencode/plugins/opencode-desktop-projects-sidebar` за пределы `plugins`. При установке из исходников вместо этого замените путь в глобальном `plugins` на `github:zorox112/opencode-desktop-session-tree#stable`. В настройках плагин сохраняет идентификатор `opencode-desktop-projects-sidebar`.
+- **Pin a [release](https://github.com/zorox112/opencode-desktop-session-tree/releases):** In the global `plugins` array, replace `#stable` with an exact tag such as `#v0.1.1`.
+- **Disable:** Turn off `opencode-desktop-projects-sidebar` under **Settings → Extensions → Plugins** on the built-in Desktop server.
+- **Uninstall:** Replace `update` with `remove` in the command above.
 
 <details>
-<summary>Установка из ZIP без автообновлений</summary>
+<summary>Install from a ZIP without automatic updates</summary>
 
-Скачайте `opencode-desktop-projects-sidebar.zip` из [Releases](https://github.com/zorox112/opencode-desktop-session-tree/releases/latest) в «Загрузки». Выполните в Терминале:
+Use only one installation method at a time. Download `opencode-desktop-projects-sidebar.zip` from the [latest release](https://github.com/zorox112/opencode-desktop-session-tree/releases/latest) to Downloads, then run:
 
 ```sh
 ditto -x -k ~/Downloads/opencode-desktop-projects-sidebar.zip ~/.config/opencode/plugins/
 ```
 
-OpenCode [находит плагины в этой папке автоматически](https://opencode.ai/docs/plugins#discover). Для обновления распакуйте новый архив той же командой. Для удаления уберите папку `~/.config/opencode/plugins/opencode-desktop-projects-sidebar`. Если на этом Mac уже подключена версия из исходников, используйте только один способ установки.
+OpenCode [discovers the plugin automatically](https://opencode.ai/docs/plugins#discover). To update, extract a newer ZIP with the same command. To uninstall, remove `~/.config/opencode/plugins/opencode-desktop-projects-sidebar`.
 
 </details>
 
-## Как пользоваться
+## Development
 
-- Две иконки вверху переключают **Список / Дерево**. По умолчанию открывается дерево.
-- **Добавить проект** открывает выбор локальной папки. Проект появляется в дереве без автоматического создания чата. Git-папки без первого коммита OpenCode может записать под общим идентификатором `global`. Дерево запоминает такие папки по пути и показывает их отдельно.
-- Наведите курсор на проект и нажмите **+** справа. У текущего проекта кнопка видна постоянно. Плагин сразу создаст и откроет **Новый чат** в папке этого проекта. Чат виден в дереве и сохраняется ещё до отправки первого сообщения.
-- Нажмите на название проекта, чтобы свернуть или раскрыть его. Заголовок остаётся сверху, пока вы прокручиваете чаты проекта. Название чата открывает его, а стрелка слева раскрывает или сворачивает форки. Выбранный режим и свёрнутые ветки сохраняются.
-- Значок перед названием чата показывает семейство модели, молния — ускоренный режим Fast. Наведите курсор на значок, чтобы увидеть модель, провайдера и выбранный вариант. У каждого форка свой значок. Если модель ещё не выбрана, отображается контур чата.
-- Перетащите проект за папку или название. Линия между проектами показывает место вставки. Чаты остаются раскрытыми, порядок меняется только при отпускании кнопки мыши. Для прокрутки задержите курсор у края панели. **Esc** или отпускание за пределами дерева отменяет перенос. Порядок сохраняется в режиме дерева, новые проекты появляются сверху.
-- С клавиатуры: **↑ / ↓** перемещают фокус по строкам, **← / →** сворачивают и раскрывают ветки или переводят фокус к родителю и первому дочернему элементу. **Enter** открывает чат. На заголовке проекта **Alt + ↑ / ↓** (на Mac — **⌥ + ↑ / ↓**) меняет его место в списке.
-- Правый клик по чату или кнопка **…** → **Создать форк**. OpenCode скопирует историю до последнего сообщения, раскроет путь к форку и откроет его в активной вкладке. Для форка нужен хотя бы один ход в исходном чате.
-- **В архив** архивирует чат в самом OpenCode. Раздел **Архив** внизу проекта показывает чаты из штатного архива (**Входящие → Архив**). Вернуть чат можно кнопкой **Отменить** в уведомлении или через **Архив → … → Восстановить**. Форки остаются доступны. После восстановления они снова появятся под родительским чатом.
-- **Переименовать**, **Экспортировать…** (JSON) и **Удалить…** работают с выбранным чатом. Удаление необратимо и требует подтверждения.
-- **Закрепить в проекте** поднимает ветку вместе с её родителями. Для непрочитанных чатов отображается точка. Закрепления и ручные отметки «непрочитано» хранятся отдельно для дерева. Прочтение новых ответов синхронизируется с OpenCode.
-- Статусы выровнены по правому краю: кольцо — работа, щит — нужно разрешение, облачко — нужен ответ, синяя точка — новый ответ, красный восклицательный знак — ошибка. При наведении или фокусе с клавиатуры видны **…** и результат уже прочитанного чата. Запросы субагентов видны у основного чата. Свёрнутые ветки и проекты показывают самый важный статус внутри.
-- У открытых чатов есть действия для закрытия вкладок. Их порядок берётся из штатного списка вкладок. **Открыть в списке** переключает на интерфейс OpenCode с выбранным чатом и даёт доступ к дополнительным командам текущего режима, например к группам вкладок.
+### Run from source
 
-Дерево использует `fork.sessionID` из API, поэтому уже созданные форки с сохранённой связью появятся автоматически. Самые активные ветки поднимаются вместе с родителями внутри своего проекта. Пока дерево открыто, порядок существующих проектов сохраняется. Архивные проекты и сессии субагентов скрыты. Если у одной папки на сервере несколько активных идентификаторов проекта, их чаты собраны вместе. Если родитель недоступен или перемещён в другой проект, его форк остаётся видимым на верхнем уровне своего проекта.
-
-## Подключение из исходников
-
-Используйте Node.js 22.19+ и npm. Версия для `nvm use` указана в `.nvmrc`.
+Use Node.js 22.19+ and npm. Run `nvm use` to select the version in `.nvmrc`. The unit tests use Node's built-in test runner, so you can run `npm test` before installing dependencies.
 
 ```sh
 npm ci
 npm run build
 ```
 
-Добавьте **абсолютный путь к папке проекта** в `plugins` глобального `~/.config/opencode/opencode.jsonc` или `opencode.json`. Если файл уже есть, добавьте только элемент массива.
+Add the **absolute path to your checkout** to `plugins` in `~/.config/opencode/opencode.jsonc` or `opencode.json`. If you already have a `#stable` entry, replace it with the path. Keep your other plugins.
 
 ```jsonc
 {
@@ -81,23 +139,21 @@ npm run build
 }
 ```
 
-OpenCode подхватывает изменения автоматически. Проверьте плагин в **Settings → Extensions → Plugins** на встроенном сервере Desktop. Там же его можно отключить. Для полного удаления уберите путь из `plugins`.
-
-## Разработка
+OpenCode reloads local builds automatically. Remove the path from `plugins` to uninstall the local build.
 
 ```sh
-npm run dev        # Пересобирать dist/gui-experimental.cjs при изменениях
-npm run zip        # Собрать плагин и ZIP для переноса на другой Mac
+npm run dev        # Rebuild dist/gui-experimental.cjs on changes
+npm run zip        # Build the plugin and package it as a ZIP
 npm run typecheck
 npm test
 ```
 
-[GUI SDK](https://opencode.ai/docs/build/plugins/gui/) пока не предоставляет отдельный слот для левого списка. `src/sidebar.ts` находит его в разметке Desktop, а `src/sidebar.css` скрывает штатные строки только при отображении дерева. Если после обновления разметка изменилась, останется штатный список. Файлы приложения для установки плагина менять не требуется.
+The experimental [GUI SDK](https://opencode.ai/docs/build/plugins/gui/) has no slot for the left sidebar. `src/sidebar.ts` locates the vertical tab list in Desktop's DOM. `src/sidebar.css` hides the native rows only in tree view. If the plugin can't find the list after a Desktop update, the native list stays visible.
 
-## Выпуск новой версии
+### Releases
 
-1. Отправьте изменения в `main` или влейте pull request. В pull request запускаются только проверки.
-2. [GitHub Actions](https://github.com/zorox112/opencode-desktop-session-tree/actions/workflows/release.yml) устанавливает зависимости из `package-lock.json`, проверяет типы, запускает тесты, собирает архив и проверяет точку входа. При ошибке `stable` остаётся на предыдущей версии.
-3. Из проверенного архива публикуются ветка `stable`, тег `v<major>.<minor>.<номер запуска>` и GitHub Release с ZIP. Первые два числа берутся из `package.json`. При повторном запуске той же сборки номер не меняется.
+1. Push to `main` or merge a pull request. Pull requests run checks only.
+2. [GitHub Actions](https://github.com/zorox112/opencode-desktop-session-tree/actions/workflows/release.yml) installs locked dependencies, checks types, runs tests, builds the ZIP and validates the packaged entry point. If a check fails, `stable` stays on the previous version.
+3. The workflow publishes the tested package to `stable`, tags it `v<major>.<minor>.<run number>` and attaches the ZIP to a GitHub Release. The first two numbers come from `package.json`. Retrying the same run keeps its version.
 
-Для общего отката отмените проблемный коммит через `git revert` и отправьте результат в `main`. Пользователи получат исправление как очередную версию. Вручную редактировать `stable` не нужно.
+To roll back, use `git revert` on the offending commit and push to `main`. The workflow ships the revert as a new version. There's no need to edit `stable` by hand.

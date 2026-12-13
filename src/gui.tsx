@@ -1,8 +1,9 @@
 import { Plugin, Store, Style, type SetupContext } from "@opencode/plugin/gui"
 import { Schema } from "effect"
-import { createSignal, ErrorBoundary, Show } from "solid-js"
+import { ErrorBoundary, Show } from "solid-js"
 import { modelIcons } from "./model-icons"
 import { mountSidebar } from "./sidebar"
+import { createTreeState, type TreeState } from "./tree-state"
 import { SessionTree } from "./view"
 import css from "./sidebar.css?raw"
 
@@ -10,6 +11,7 @@ const definition = Plugin.define({
   icons: modelIcons,
   stores: {
     folders: Store.global(Schema.Array(Schema.String), []),
+    hiddenProjects: Store.global(Schema.Array(Schema.String), []),
     projectOrder: Store.global(Schema.Array(Schema.String), []),
     marks: Store.global(
       Schema.Struct({ pinned: Schema.Array(Schema.String), unread: Schema.Array(Schema.String) }),
@@ -28,6 +30,11 @@ const definition = Plugin.define({
       sessions: "Chats",
       newIn: "New chat in {{name}}",
       addProject: "Add project",
+      pickFolder: "Choose folder…",
+      hiddenProjects: "Hidden projects",
+      projectActions: "Project actions: {{name}}",
+      hideProject: "Remove from sidebar",
+      projectHidden: "Project removed from sidebar",
       reorderProject: "Drag to reorder · Alt + ↑ / ↓",
       untitled: "New chat",
       createFailed: "Couldn’t create chat",
@@ -39,7 +46,6 @@ const definition = Plugin.define({
       retry: "Retry",
       expand: "Expand: {{name}}",
       collapse: "Collapse: {{name}}",
-      actions: "Chat actions: {{name}}",
       fork: "Create fork",
       forking: "Creating fork…",
       forkFailed: "Couldn’t create fork",
@@ -62,15 +68,10 @@ const definition = Plugin.define({
       markUnread: "Mark as unread",
       export: "Export…",
       archive: "Archive",
+      archiveChat: "Archive: {{name}}",
       archived: "Chat archived",
-      archiveFolder: "Archive",
-      restore: "Restore",
       undo: "Undo",
       showInList: "Open in list",
-      close: "Close tab",
-      closeOthers: "Close other tabs",
-      closeAfter: "Close following tabs",
-      tabOrder: "Uses the tab order in the OpenCode list",
       delete: "Delete…",
       deleteTitle: "Delete chat?",
       deleteDescription: "“{{name}}” and its message history will be permanently deleted.",
@@ -84,6 +85,11 @@ const definition = Plugin.define({
       sessions: "Чаты",
       newIn: "Новый чат в проекте «{{name}}»",
       addProject: "Добавить проект",
+      pickFolder: "Выбрать папку…",
+      hiddenProjects: "Скрытые проекты",
+      projectActions: "Действия с проектом «{{name}}»",
+      hideProject: "Убрать из панели",
+      projectHidden: "Проект убран из панели",
       reorderProject: "Перетащите для перемещения · Alt + ↑ / ↓",
       untitled: "Новый чат",
       createFailed: "Не удалось создать чат",
@@ -95,7 +101,6 @@ const definition = Plugin.define({
       retry: "Повторить",
       expand: "Развернуть: {{name}}",
       collapse: "Свернуть: {{name}}",
-      actions: "Действия с чатом: {{name}}",
       fork: "Создать форк",
       forking: "Создаём форк…",
       forkFailed: "Не удалось создать форк",
@@ -118,15 +123,10 @@ const definition = Plugin.define({
       markUnread: "Отметить непрочитанным",
       export: "Экспортировать…",
       archive: "В архив",
+      archiveChat: "В архив: {{name}}",
       archived: "Чат в архиве",
-      archiveFolder: "Архив",
-      restore: "Восстановить",
       undo: "Отменить",
       showInList: "Открыть в списке",
-      close: "Закрыть вкладку",
-      closeOthers: "Закрыть другие вкладки",
-      closeAfter: "Закрыть следующие вкладки",
-      tabOrder: "По порядку вкладок в списке OpenCode",
       delete: "Удалить…",
       deleteTitle: "Удалить чат?",
       deleteDescription: "Чат «{{name}}» и его история сообщений будут удалены безвозвратно.",
@@ -144,49 +144,24 @@ export default Plugin.define({
     ctx.add(Style, css)
     const view = ctx.stores.view
     const ui = ctx.ui
-    const [picking, setPicking] = createSignal(false)
-    const local = () => ctx.servers.get("sidecar")
 
-    async function addProject(button: HTMLButtonElement) {
-      const server = local()
-      if (!ctx.desktop || !server?.connected || picking()) return
-      setPicking(true)
-      try {
-        const [directory] = await ctx.desktop.pick({ directory: true, title: ctx.t("addProject") })
-        if (!directory || ctx.signal.aborted) return
-        // Resolving a directory registers it without opening an unrelated draft.
-        const { project } = await server.client.location.get({ location: { directory } }, { signal: ctx.signal })
-        if (ctx.signal.aborted) return
-        const root = project.id === "global" ? project.directory : project.canonical
-        if (project.id === "global") {
-          ctx.stores.folders.update((folders) => {
-            if (!folders.includes(root)) folders.push(root)
-          })
-        }
-        server.data.project.invalidate()
-        await server.data.project.sync()
+    function Toolbar(props: { state?: TreeState }) {
+      async function addProject(button: HTMLButtonElement) {
+        const key = await props.state?.projectActions.add()
+        if (!key) return
         requestAnimationFrame(() => {
-          const names = button.closest(".ocft-host")?.querySelectorAll<HTMLButtonElement>(".ocft-project-heading .ocft-name")
-          if (names) [...names].find((item) => item.title === root)?.scrollIntoView({ block: "nearest" })
+          const names = button.closest(".ocft-host")?.querySelectorAll<HTMLElement>(".ocft-project-heading")
+          if (names) [...names].find((item) => item.dataset.project === key)?.scrollIntoView({ block: "nearest" })
         })
-      } catch (error) {
-        if (!ctx.signal.aborted) ctx.toast.show({
-          variant: "error", title: ctx.t("projectFailed"),
-          description: error instanceof Error ? error.message : String(error),
-        })
-      } finally {
-        setPicking(false)
       }
-    }
 
-    mountSidebar(() => (
-      <>
+      return (
         <div class="ocft-toolbar">
-          <Show when={view.value.tree} fallback={<span class="ocft-heading">{ctx.t("sessions")}</span>}>
+          <Show when={props.state} fallback={<span class="ocft-heading">{ctx.t("sessions")}</span>}>
             <button
               class="ocft-add-project"
               type="button"
-              disabled={!ctx.desktop || !local()?.connected || picking()}
+              disabled={!props.state?.projectActions.canAdd()}
               title={ctx.t("addProject")}
               onClick={(event) => void addProject(event.currentTarget)}
             >
@@ -215,15 +190,29 @@ export default Plugin.define({
             </button>
           </div>
         </div>
-        <Show when={view.value.tree}>
-          <ErrorBoundary fallback={(error, reset) => {
-            console.error(ctx.id, error)
-            return <button class="ocft-notice" onClick={reset}>{ctx.t("failed")} · {ctx.t("retry")}</button>
-          }}>
-            <SessionTree ctx={ctx} />
-          </ErrorBoundary>
-        </Show>
+      )
+    }
+
+    function Tree() {
+      const state = createTreeState(ctx)
+      return <>
+        <Toolbar state={state} />
+        <SessionTree ctx={ctx} state={state} />
       </>
+    }
+
+    mountSidebar(() => (
+      <Show when={view.value.tree} fallback={<Toolbar />}>
+        <ErrorBoundary fallback={(error, reset) => {
+          console.error(ctx.id, error)
+          return <>
+            <Toolbar />
+            <button class="ocft-notice" onClick={reset}>{ctx.t("failed")} · {ctx.t("retry")}</button>
+          </>
+        }}>
+          <Tree />
+        </ErrorBoundary>
+      </Show>
     ))
   },
 })

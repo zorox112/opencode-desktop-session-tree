@@ -18,7 +18,7 @@ try {
   const folder = join(stage, name)
   mkdirSync(folder)
   writeFileSync(join(folder, "package.json"), JSON.stringify({ name, version, type, exports }, null, 2) + "\n")
-  for (const file of [...files, "README.md"]) cpSync(file, join(folder, file))
+  for (const file of [...files, "README.md", "README.ru.md"]) cpSync(file, join(folder, file))
   const output = `dist/${name}.zip`
   writeFileSync(output, execFileSync("zip", ["-qXr", "-", name], { cwd: stage }))
   console.log(output)

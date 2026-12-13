@@ -1,5 +1,5 @@
 import { createEffect, createSignal, onCleanup } from "solid-js"
-import { projectSlot, type Placement } from "./project-order"
+import { projectSlot, sameOrder, type Placement } from "./project-order"
 
 type Marker = { top: number; edge?: "top" | "bottom" }
 
@@ -15,13 +15,9 @@ export function createProjectDrag(
   onCleanup(() => cancel?.())
 
   // Don't commit a drop against a different list after a server reconnect.
-  function unchanged(keys: readonly string[]) {
-    const visible = projects()
-    return keys.length === visible.length && keys.every((key, i) => key === visible[i])
-  }
   createEffect(() => {
     const active = drag()
-    if (active && !unchanged(active.keys)) cancel?.()
+    if (active && !sameOrder(active.keys, projects())) cancel?.()
   })
 
   function start(event: PointerEvent, source: string) {
@@ -113,7 +109,7 @@ export function createProjectDrag(
       cancel = undefined
       setMarker(undefined)
       try {
-        if (!commit || to === from || !unchanged(keys)) return
+        if (!commit || to === from || !sameOrder(keys, projects())) return
         // Keep scroll anchoring off through the DOM move. Otherwise Chromium
         // compensates for removing the source above the viewport on release.
         const scroll = list.scrollTop
@@ -134,7 +130,7 @@ export function createProjectDrag(
       if (!suppressClick) {
         if (Math.abs(next.clientY - clientY) < 6) return
         suppressClick = true
-        if (!unchanged(keys)) return finish()
+        if (!sameOrder(keys, projects())) return finish()
         setDrag({ keys, source })
       }
       pointer = next

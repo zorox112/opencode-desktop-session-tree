@@ -1,20 +1,20 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { ancestors, buildTree, sessionKey, type Chat } from "../src/tree"
+import { ancestors, buildTree, partitionProjects, projectPathKey, samePosition, sessionKey, type Chat } from "../src/tree.ts"
+import { chat, key, source } from "./fixtures.ts"
 
-function chat(id: string, updated: number, forkOf?: string, projectID = "app"): Chat {
-  return {
-    id, projectID, location: { directory: `/dev/${projectID}` }, time: { created: 1, updated },
-    fork: forkOf ? { sessionID: forkOf, boundary: { type: "through", messageID: "last" } } : undefined,
-  }
-}
-
-function source(sessions: Chat[], server = "local") {
-  const project = { id: "app", canonical: "/dev/app", name: "Desktop", time: { active: 1, created: 1, updated: 1 } }
-  return { server, sessions, projects: [project] }
-}
-
-const key = (id: string) => sessionKey("local", id)
+test("chat details can refresh in place, but moves, forks, archives and activity change placement", () => {
+  const before = chat("one", 4, "root")
+  assert(samePosition(before, {
+    ...before, title: "Renamed", model: { id: "m", providerID: "p" }, outcome: "succeeded",
+    time: { ...before.time, viewed: 4, idle: 4 },
+  }))
+  assert(!samePosition(before, { ...before, projectID: "other" }))
+  assert(!samePosition(before, { ...before, location: { directory: "/new" } }))
+  assert(!samePosition(before, chat("one", 4, "other")))
+  assert(!samePosition(before, chat("one", 5, "root")))
+  assert(!samePosition(before, { ...before, time: { ...before.time, archived: 5 } }))
+})
 
 test("empty Git folders sharing the global ID appear before the first chat and stay separate", () => {
   const metadata = { ...source([]).projects[0], id: "global", canonical: "/dev/city", name: "" }
@@ -73,6 +73,25 @@ test("one folder with two active IDs keeps both chats, but equal names at other 
   assert.deepEqual(rows.get(projects[1])?.children, [key("separate")])
 })
 
+test("visibility follows a folder across Git IDs, but not to another server or another global folder", () => {
+  const local = { ...source([]), folders: ["/dev/app", "/dev/game", "/dev/city"] }
+  const hidden = [projectPathKey("local", "/dev/app/"), projectPathKey("local", "/dev/game")]
+  const remote = source([chat("remote", 4)], "remote")
+  const empty = buildTree([{ ...local, projects: [] }, remote])
+  assert.deepEqual(partitionProjects(empty.projects, empty.rows, hidden).hidden.map((p) => p.title), ["app", "game"])
+
+  const root = chat("root", 5)
+  root.location.directory = "/dev/app/sub"
+  const tree = buildTree([{ ...local, sessions: [root] }, remote])
+  const order = [...tree.projects].reverse()
+  const groups = partitionProjects(order, tree.rows, hidden)
+  assert.deepEqual(groups.visible.map((id) => tree.rows.get(id)?.title), ["city", "Desktop"])
+  assert.equal(tree.rows.get(groups.visible[1])?.server, "remote")
+  assert.deepEqual(groups.hidden.map((p) => p.directory), ["/dev/game", "/dev/app"])
+  assert.deepEqual(partitionProjects(order, tree.rows, []).visible, order)
+  assert.deepEqual(groups.hidden[1].children, [key("root")])
+})
+
 test("a recent nested fork lifts its whole thread and project above newer roots", () => {
   const { rows, projects } = buildTree([source([
     chat("nested", 10, "branch"),
@@ -93,34 +112,33 @@ test("archiving the parent keeps its forks reachable; agent sessions and duplica
   root.time.archived = 5
   const fork = chat("fork", 3, "root")
   const data = source([root, { ...chat("agent", 9), parentID: "fork" }, fork, fork])
-  const { rows, projects, archives } = buildTree([data])
+  const { rows, projects } = buildTree([data])
   assert.equal(rows.size, 2)
   assert.deepEqual(rows.get(projects[0])?.children, [key("fork")])
   assert.equal(rows.get(projects[0])?.count, 1)
-  assert.deepEqual(archives.get(projects[0])?.map((row) => row.key), [key("root")])
+  assert(!rows.has(key("root")))
   delete root.time.archived
   const restored = buildTree([data])
-  assert.equal(restored.archives.size, 0)
   assert.deepEqual(restored.rows.get(projects[0])?.children, [key("root")])
   assert.deepEqual(restored.rows.get(key("root"))?.children, [key("fork")])
 })
 
-test("archive-only projects keep a separate, newest-first archive, excluding archived folders", () => {
+test("archived chats cannot add folders or change project activity; registered empty projects remain", () => {
   const first = chat("first", 20)
-  const second = chat("second", 10)
+  const second = chat("second", 10, undefined, "missing")
   const hidden = chat("hidden", 30, undefined, "global")
   first.time.archived = 21
   second.time.archived = 22
   hidden.time.archived = 31
-  const data = source([first, second, hidden])
+  const data = source([first, second, hidden, chat("current", 2, undefined, "other")])
   const archived = {
     ...data.projects[0], id: "global", canonical: hidden.location.directory,
     time: { ...data.projects[0].time, archived: 32 },
   }
   const result = buildTree([{ ...data, projects: [...data.projects, archived], folders: [hidden.location.directory] }])
-  assert.equal(result.projects.length, 1)
-  assert.equal(result.rows.get(result.projects[0])?.count, 0)
-  assert.deepEqual(result.archives.get(result.projects[0])?.map((row) => row.key), [key("second"), key("first")])
+  assert.deepEqual(result.projects.map((id) => result.rows.get(id)?.title), ["other", "Desktop"])
+  assert.equal(result.rows.get(result.projects[1])?.count, 0)
+  assert.equal(result.rows.size, 3)
 })
 
 test("pinning a nested fork raises its ancestors only within its own project", () => {
