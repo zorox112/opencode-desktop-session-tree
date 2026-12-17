@@ -51,13 +51,13 @@ Choose **Settings → General → Interface layout → Side tabs**. The sidebar 
 | Reorder projects | Drag a folder icon or project name. The line marks where the project will land. Hold near an edge to scroll. Press **Esc** or drop outside the tree to cancel. |
 | Pin a branch | Choose **Pin in project** to move a chat and its parents to the top of the project. |
 | Archive a chat | Hover over the chat and click the archive icon, or right-click and choose **Archive**. Only this chat leaves the tree. Its active forks stay visible. |
-| Restore a chat | Click **Undo** in the notification. Later, use **Search sessions** (`⌘⇧F`) to find and open the archived chat, then press `⌘⇧S` to restore it. |
+| Restore a chat | Click **Undo** in the notification, or go to **Settings → Archived chats** and click **Restore**. |
 
 Right-click a chat to rename it, export it as JSON, mark it as read or unread, or permanently delete it after confirmation. Pins and manual unread marks apply only to the tree. OpenCode tracks which replies you've read.
 
 Choose **Open in list** to select the same chat in OpenCode's native sidebar, where you can close tabs and manage tab groups.
 
-The tree only loads active chats. To browse recent archives in OpenCode, choose **Settings → General → Interface layout → Inbox** and expand **Archived**. Switch back to **Side tabs** to return to the tree.
+**Settings → Archived chats** loads the OpenCode archive when you open the page. Chats are grouped by archive date. Search by title or project (`/` focuses search), filter by project, or click a title to read the chat without restoring it. **Restore** returns it to its project. You can undo the restoration from the notification. The tree only loads active chats.
 
 ### Models and live status
 
