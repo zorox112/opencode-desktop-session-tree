@@ -15,6 +15,35 @@ export type ChatAction = "showInList" | "pin" | "unpin" | "markRead" | "markUnre
 type ChatRef = Pick<ChatRow, "key" | "server" | "sessionID">
 export type ChatTarget = ChatRef & Pick<Chat, "time" | "title">
 
+function closeTab(ctx: SidebarContext, key: string) {
+  const tab = ctx.tabs.list().find((tab) => tab.session?.key === key)
+  if (tab) ctx.tabs.close(tab.key)
+}
+
+// Undo can outlive either view. Target the original server and let the native
+// archive events update all mounted views, including other windows.
+export async function setArchived(ctx: SidebarContext, row: ChatRef & Pick<Chat, "title">, archived: boolean, notify = true) {
+  const server = ctx.servers.get(row.server)
+  if (ctx.signal.aborted) return false
+  try {
+    if (!server?.connected) throw new Error(ctx.t("offline"))
+    await server.client.session.update({ sessionID: row.sessionID, archived }, { signal: ctx.signal })
+    if (ctx.signal.aborted) return false
+    if (archived) closeTab(ctx, row.key)
+    if (notify) ctx.toast.show({
+      title: ctx.t(archived ? "archived" : "restored"), description: row.title || ctx.t("untitled"),
+      actions: [{ label: ctx.t("undo"), run: () => void setArchived(ctx, row, !archived, false) }],
+    })
+    return true
+  } catch (error) {
+    if (!ctx.signal.aborted) ctx.toast.show({
+      variant: "error", title: ctx.t("actionFailed"),
+      description: error instanceof Error ? error.message : String(error),
+    })
+    return false
+  }
+}
+
 export function createChatActions(
   ctx: SidebarContext,
   indexFor: (server: string) => ReturnType<typeof createSessionIndex> | undefined,
@@ -63,12 +92,7 @@ export function createChatActions(
     }
   }
 
-  function closeTab(key: string) {
-    const tab = ctx.tabs.list().find((tab) => tab.session?.key === key)
-    if (tab) ctx.tabs.close(tab.key)
-  }
-
-  async function run(action: ChatAction | "restore", row: ChatTarget) {
+  async function run(action: ChatAction, row: ChatTarget) {
     const { key, sessionID } = row
     if (!sessionID || ctx.signal.aborted) return
     if (action === "archive" && archiving[key]) return
@@ -104,20 +128,9 @@ export function createChatActions(
         }
         case "archive": {
           setArchiving(key, true)
-          await server.client.session.update({ sessionID, archived: true }, options)
-          if (ctx.signal.aborted) return
-          indexFor(row.server)?.forget(sessionID)
-          closeTab(key)
-          ctx.toast.show({
-            title: ctx.t("archived"), description: row.title || ctx.t("untitled"),
-            actions: [{ label: ctx.t("undo"), run: () => void run("restore", row) }],
-          })
+          if (await setArchived(ctx, row, true)) indexFor(row.server)?.forget(sessionID)
           return
         }
-        case "restore":
-          // session.unarchived reloads the latest chat for both Undo and Inbox.
-          await server.client.session.update({ sessionID, archived: false }, options)
-          return
         case "delete": {
           const confirmed = await ctx.dialogs.confirm({
             title: ctx.t("deleteTitle"),
@@ -128,7 +141,7 @@ export function createChatActions(
           await server.client.session.remove({ sessionID }, options)
           if (ctx.signal.aborted) return
           indexFor(row.server)?.forget(sessionID)
-          closeTab(key)
+          closeTab(ctx, key)
           marks.update((draft) => {
             draft.pinned = draft.pinned.filter((id) => id !== key)
             draft.unread = draft.unread.filter((id) => id !== key)

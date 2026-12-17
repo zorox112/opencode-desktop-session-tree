@@ -1,15 +1,16 @@
 import type { ModelRef, OpenCodeClient, Project } from "@opencode/client"
 import { createKeyed, type ServerRef } from "@opencode/plugin/gui"
-import { batch, createEffect, createMemo, createSignal, onCleanup, untrack, type Signal } from "solid-js"
+import { batch, createEffect, createMemo, createSignal, mapArray, onCleanup, untrack, type Signal } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
-import { samePosition, type Chat, type TreeChat } from "./tree"
+import type { SidebarContext } from "./gui"
+import { samePosition, type Chat } from "./tree"
 
-async function loadChats(client: OpenCodeClient, signal: AbortSignal) {
+async function loadChats(client: OpenCodeClient, signal: AbortSignal, archived: boolean) {
   const chats: Chat[] = []
   let cursor: string | undefined
   do {
     const page = await client.session.list(
-      { parentID: null, archived: false, order: "desc", limit: 500, cursor },
+      { parentID: null, archived, order: "desc", limit: 500, cursor },
       { signal },
     )
     chats.push(...page.data)
@@ -19,7 +20,31 @@ async function loadChats(client: OpenCodeClient, signal: AbortSignal) {
   return chats
 }
 
-export function createSessionIndex(server: ServerRef) {
+// Each view owns its subscriptions and aborts its reads on unmount. Registering
+// the settings page alone never creates an archive index.
+export function createSessionIndexes(ctx: SidebarContext, mode: "active" | "archive") {
+  return createMemo(mapArray(
+    () => ctx.servers.list().map((id) => ctx.servers.get(id)).filter((s): s is ServerRef => !!s),
+    (server) => createSessionIndex(server, mode === "archive"),
+  ))
+}
+
+function syncRequests(session: ServerRef["data"]["session"]) {
+  // Hydrate existing requests once. A later snapshot could resurrect a reply
+  // that the SDK already processed.
+  const synced = new Set<string>()
+  function sync(ids: readonly string[]) {
+    for (const id of ids) {
+      if (synced.has(id)) continue
+      synced.add(id)
+      void Promise.allSettled([session.permission.sync(id), session.form.sync(id), session.pending.sync(id)])
+    }
+  }
+  sync(untrack(() => [...session.permission.sessions(), ...session.form.sessions()]))
+  createEffect(() => sync(session.active()))
+}
+
+export function createSessionIndex(server: ServerRef, archived: boolean) {
   const [snapshotProjects, setProjects] = createSignal<Project[]>([])
   // The folder picker refreshes the host store even when no event was sent.
   const projects = createMemo(() => {
@@ -27,7 +52,7 @@ export function createSessionIndex(server: ServerRef) {
     const known = new Set(snapshot.map((project) => project.id))
     return [...snapshot, ...server.data.project.list().filter((project) => !known.has(project.id))]
   })
-  const [sessions, setSessions] = createSignal<TreeChat[]>([])
+  const [sessions, setSessions] = createSignal<Chat[]>([])
   const [loading, setLoading] = createSignal(true)
   const [failed, setFailed] = createSignal(false)
   const [attempt, retry] = createSignal(0)
@@ -39,7 +64,7 @@ export function createSessionIndex(server: ServerRef) {
   const revisions = new Map<string, symbol | null>()
   let ready = false
 
-  function publishTree() {
+  function publishSnapshot() {
     setSessions(untrack(() => Array.from(items.values(), ([read]) => read())))
   }
 
@@ -58,9 +83,9 @@ export function createSessionIndex(server: ServerRef) {
     if (ready) revisions.delete(id)
     else revisions.set(id, null)
     batch(() => {
-      if (!next || next.parentID || next.time.archived !== undefined) {
+      if (!next || next.parentID || (next.time.archived !== undefined) !== archived) {
         setSelections(id, undefined)
-        if (items.delete(id)) publishTree()
+        if (items.delete(id)) publishSnapshot()
         return
       }
       const current = items.get(id)
@@ -68,9 +93,10 @@ export function createSessionIndex(server: ServerRef) {
         const [read, write] = current
         const moved = !samePosition(read(), next)
         write(next)
-        if (!moved) return
+        // The archive also indexes titles for search.
+        if (!archived && !moved) return
       } else items.set(id, createSignal(next))
-      publishTree()
+      publishSnapshot()
     })
   }
 
@@ -91,22 +117,7 @@ export function createSessionIndex(server: ServerRef) {
       setLoading(true)
       setFailed(false)
 
-      // Requests may predate this window or arrive while disconnected. Only
-      // hydrate running sessions and cached requests; the SDK then tracks replies.
-      // Do not re-read on a new permission/form event: a snapshot taken then
-      // can arrive after the reply and put the dismissed request back.
-      const { session } = data
-      const cached = untrack(() => [...session.permission.sessions(), ...session.form.sessions()])
-      const synced = new Set<string>()
-      function syncRequests(ids: readonly string[]) {
-        for (const id of ids) {
-          if (synced.has(id)) continue
-          synced.add(id)
-          void Promise.allSettled([session.permission.sync(id), session.form.sync(id), session.pending.sync(id)])
-        }
-      }
-      syncRequests(cached)
-      createEffect(() => syncRequests(session.active()))
+      if (!archived) syncRequests(data.session)
 
       // The GUI's project.list() omits archived projects, but session.list()
       // still returns their chats. Keep the full project index, including
@@ -134,48 +145,55 @@ export function createSessionIndex(server: ServerRef) {
         }
       }
 
-      onCleanup(data.on("session.created", (event) => {
-        if (!event.data.parentID) void refresh(event.data.sessionID)
-      }))
-      for (const type of ["session.forked", "session.unarchived"] as const) {
-        onCleanup(data.on(type, (event) => void refresh(event.data.sessionID)))
-      }
-      // Invalidate any in-flight read without fetching the archived record.
-      for (const type of ["session.archived", "session.deleted"] as const) {
-        onCleanup(data.on(type, (event) => put(event.data.sessionID)))
-      }
-      // Viewing or renaming an archived chat in Desktop must not fetch it.
-      // Keep listening to new and restored chats while their first GET runs.
+      // Moving between indexes invalidates any in-flight read on the old side.
+      onCleanup(data.on("session.archived", ({ data }) => archived ? void refresh(data.sessionID) : put(data.sessionID)))
+      onCleanup(data.on("session.unarchived", ({ data }) => archived ? put(data.sessionID) : void refresh(data.sessionID)))
+      onCleanup(data.on("session.deleted", ({ data }) => put(data.sessionID)))
       const tracked = (id: string) => items.has(id) || (revisions.has(id) ? !!revisions.get(id) : !ready)
-      onCleanup(data.on("session.model.selected", ({ data: { sessionID, model } }) => {
-        if (tracked(sessionID)) selectModel(sessionID, model)
-      }))
-      for (const type of [
-        "session.moved", "session.renamed", "session.viewed", "session.idle",
-        // A background chat can finish without a separate session.idle.
-        "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted",
-      ] as const) {
+      for (const type of ["session.moved", "session.renamed"] as const) {
         onCleanup(data.on(type, (event) => {
-          if (event.type === "session.execution.interrupted" && event.data.reason === "shutdown") return
           const id = event.data.sessionID
           if (tracked(id)) void refresh(id)
         }))
       }
+      if (!archived) {
+        onCleanup(data.on("session.created", (event) => {
+          if (!event.data.parentID) void refresh(event.data.sessionID)
+        }))
+        onCleanup(data.on("session.forked", (event) => void refresh(event.data.sessionID)))
+        onCleanup(data.on("session.model.selected", ({ data: { sessionID, model } }) => {
+          if (tracked(sessionID)) selectModel(sessionID, model)
+        }))
+        for (const type of [
+          "session.viewed", "session.idle",
+          // A background chat can finish without a separate session.idle.
+          "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted",
+        ] as const) {
+          onCleanup(data.on(type, (event) => {
+            if (event.type === "session.execution.interrupted" && event.data.reason === "shutdown") return
+            const id = event.data.sessionID
+            if (tracked(id)) void refresh(id)
+          }))
+        }
+      }
 
       void Promise.all([
-        loadChats(client, signal),
+        loadChats(client, signal, archived),
         client.project.list({ archived: true }, { signal }),
       ]).then(
         ([snapshot, metadata]) => {
           if (signal.aborted) return
           for (const project of metadata) if (!byProject.has(project.id)) byProject.set(project.id, project)
           for (const id of items.keys()) if (!revisions.has(id)) items.delete(id)
-          for (const chat of snapshot) if (!revisions.has(chat.id)) items.set(chat.id, createSignal(chat))
+          for (const chat of snapshot) {
+            if (chat.parentID || (chat.time.archived !== undefined) !== archived || revisions.has(chat.id)) continue
+            items.set(chat.id, createSignal(chat))
+          }
           ready = true
           for (const [id, revision] of revisions) if (!revision) revisions.delete(id)
           batch(() => {
             setProjects([...byProject.values()])
-            publishTree()
+            publishSnapshot()
             setLoading(false)
           })
         },

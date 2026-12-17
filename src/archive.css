@@ -1,0 +1,110 @@
+.ocft-archive-page {
+  --ocft-text: var(--v2-text-text-base, CanvasText);
+  --ocft-subtle: var(--v2-text-text-muted, GrayText);
+  --ocft-line: var(--v2-border-border-muted, #8884);
+  --ocft-hover: var(--v2-overlay-simple-overlay-hover, #8882);
+  --ocft-icon: 16px;
+  container: ocft-archive / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  color: var(--ocft-text);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.ocft-archive-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--v2-text-text-muted, GrayText);
+  background: var(--v2-overlay-simple-overlay-hover, #8882);
+  border-radius: 6px;
+  padding: 2px 7px;
+}
+
+.ocft-archive-tools, .ocft-archive-search, .ocft-archive-item, .ocft-archive-open,
+.ocft-archive-meta, .ocft-restore, .ocft-archive-message {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+}
+
+.ocft-archive-search, .ocft-restore {
+  padding-inline: 10px;
+  border: 1px solid var(--ocft-line);
+  border-radius: 8px;
+}
+.ocft-archive-search {
+  height: 34px;
+  flex: 1;
+  gap: 7px;
+  color: var(--ocft-subtle);
+}
+.ocft-archive-search:focus-within, .ocft-archive-page button:focus-visible {
+  outline: 1px solid var(--v2-border-border-focus, Highlight);
+  outline-offset: -1px;
+}
+.ocft-archive-search input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  color: var(--ocft-text);
+  font: inherit;
+}
+.ocft-archive-search kbd {
+  font-size: 11px;
+  padding-inline: 4px;
+  border: 1px solid var(--ocft-line);
+  border-radius: 4px;
+}
+.ocft-archive-select { max-width: 43%; min-width: 0; }
+.ocft-archive-item { min-height: 60px; }
+.ocft-archive-item + .ocft-archive-item { border-top: 1px solid var(--ocft-line); }
+.ocft-archive-open, .ocft-restore, .ocft-archive-search button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  background: transparent;
+}
+.ocft-archive-open {
+  flex: 1;
+  text-align: start;
+  padding-block: 10px;
+  border-radius: 6px;
+}
+.ocft-archive-open:hover .ocft-archive-copy > .ocft-label { text-decoration: underline; text-underline-offset: 3px; }
+.ocft-archive-copy { min-width: 0; display: grid; gap: 3px; font-weight: 500; }
+.ocft-archive-meta, .ocft-archive-item time {
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ocft-subtle);
+}
+.ocft-archive-item time { font-variant-numeric: tabular-nums; white-space: nowrap; margin-inline-end: 4px; }
+.ocft-restore {
+  justify-content: center;
+  flex: none;
+  height: 30px;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.ocft-restore:enabled:hover { background: var(--ocft-hover); }
+.ocft-restore:disabled { opacity: .55; cursor: default; }
+.ocft-archive-message { justify-content: center; color: var(--ocft-subtle); padding-block: 20px; flex-wrap: wrap; }
+.ocft-archive-page > button { align-self: center; }
+
+@container ocft-archive (width < 440px) {
+  .ocft-restore { width: 30px; padding: 0; }
+  .ocft-restore > span:last-child, .ocft-archive-search kbd { display: none; }
+  .ocft-archive-item, .ocft-archive-open { gap: 7px; }
+}
+@container ocft-archive (width < 325px) {
+  .ocft-archive-tools { flex-direction: column; align-items: stretch; }
+  .ocft-archive-search { flex: none; }
+  .ocft-archive-select { max-width: 100%; }
+  .ocft-archive-item time { display: none; }
+}

@@ -1,7 +1,7 @@
 import type { Project, SessionInfo } from "@opencode/client"
 
 export type Chat = Pick<SessionInfo, "id" | "title" | "location" | "projectID" | "parentID" | "time" | "fork" | "outcome" | "model">
-type ProjectInfo = Pick<Project, "id" | "canonical" | "name" | "time">
+export type ProjectInfo = Pick<Project, "id" | "canonical" | "name" | "time">
 
 // The snapshot can outlive a title/model change or read receipt. Keep those
 // fields off the tree's input type; read them from the live chat instead.
@@ -70,7 +70,7 @@ export function partitionProjects(order: readonly string[], rows: ReadonlyMap<st
 
 // A folder can acquire a new project ID after Git is initialized. Resolve
 // aliases within a server, preferring a real repository over "global".
-function indexProjects(metadata: readonly ProjectInfo[]) {
+export function indexProjects(server: string, metadata: readonly ProjectInfo[], rows = new Map<string, Row>()) {
   const byID = new Map<string, ProjectInfo>()
   const byDirectory = new Map<string, ProjectInfo>()
   const archivedPaths = new Set<string>()
@@ -87,7 +87,44 @@ function indexProjects(metadata: readonly ProjectInfo[]) {
       byDirectory.set(path, project)
     }
   }
-  return { byID, byDirectory, archivedPaths }
+  const groups = new Map<string, ProjectRow>()
+
+  function groupFor(id: string, directory: string, knownPath?: string) {
+    const original = id === "global" ? undefined : byID.get(id)
+    const path = knownPath ?? directoryKey(original?.canonical || directory)
+    const project = byDirectory.get(path) ?? original
+    const projectID = project?.id ?? id
+    const key = `project\n${server}\n${projectID === "global" ? path : projectID}`
+    const existing = rows.get(key)
+    if (existing && existing.sessionID === undefined) return existing
+    const root = project?.canonical || directory
+    const group: ProjectRow = {
+      key, server, directory: root, title: project?.name?.trim() || folderName(root),
+      children: [], count: 0,
+    }
+    rows.set(key, group)
+    return group
+  }
+
+  function projectFor(chat: TreeChat) {
+    const id = chat.projectID
+    const directory = chat.location.directory
+    if (id === "global") {
+      const path = directoryKey(directory)
+      if (archivedPaths.has(path) && !byDirectory.has(path)) return
+      return groupFor(id, directory, path)
+    }
+    const cached = groups.get(id)
+    if (cached) return cached
+    const project = byID.get(id)
+    if (project?.time.archived !== undefined) return
+    const group = groupFor(id, directory)
+    // Without a canonical root the same ID can resolve to different paths.
+    if (project?.canonical) groups.set(id, group)
+    return group
+  }
+
+  return { byDirectory, archivedPaths, groupFor, projectFor }
 }
 
 interface Branch {
@@ -129,43 +166,7 @@ export function buildTree(sources: readonly Source[], pinned: readonly string[] 
   const projectActivity = new Map<string, number>()
 
   for (const { server, sessions, projects: metadata, folders = [] } of sources) {
-    const { byID, byDirectory, archivedPaths } = indexProjects(metadata)
-    const groups = new Map<string, ProjectRow>()
-
-    function groupFor(id: string, directory: string, knownPath?: string) {
-      const original = id === "global" ? undefined : byID.get(id)
-      const path = knownPath ?? directoryKey(original?.canonical || directory)
-      const project = byDirectory.get(path) ?? original
-      const projectID = project?.id ?? id
-      const key = `project\n${server}\n${projectID === "global" ? path : projectID}`
-      const existing = rows.get(key)
-      if (existing && existing.sessionID === undefined) return existing
-      const root = project?.canonical || directory
-      const group: ProjectRow = {
-        key, server, directory: root, title: project?.name?.trim() || folderName(root),
-        children: [], count: 0,
-      }
-      rows.set(key, group)
-      return group
-    }
-
-    function projectFor(chat: TreeChat) {
-      const id = chat.projectID
-      const directory = chat.location.directory
-      if (id === "global") {
-        const path = directoryKey(directory)
-        if (archivedPaths.has(path) && !byDirectory.has(path)) return
-        return groupFor(id, directory, path)
-      }
-      const cached = groups.get(id)
-      if (cached) return cached
-      const project = byID.get(id)
-      if (project?.time.archived !== undefined) return
-      const group = groupFor(id, directory)
-      // Without a canonical root the same ID can resolve to different paths.
-      if (project?.canonical) groups.set(id, group)
-      return group
-    }
+    const { byDirectory, archivedPaths, groupFor, projectFor } = indexProjects(server, metadata, rows)
 
     for (const chat of sessions) {
       // parentID denotes an agent task. Only fork.sessionID is a conversation branch.

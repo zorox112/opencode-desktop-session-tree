@@ -1,12 +1,12 @@
 import { createKeyed, type ServerRef } from "@opencode/plugin/gui"
-import { createEffect, createMemo, createSelector, mapArray } from "solid-js"
+import { createEffect, createMemo, createSelector } from "solid-js"
 import { unwrap } from "solid-js/store"
 import { createChatActions } from "./chat-actions"
 import type { SidebarContext } from "./gui"
 import { modelBadge } from "./model"
 import { createProjectActions } from "./project-actions"
 import { moveProject, projectOrder, sameOrder, type Placement } from "./project-order"
-import { createSessionIndex } from "./sessions"
+import { createSessionIndexes } from "./sessions"
 import { familyStatus, resultStatus, type Badge } from "./status"
 import { ancestors, buildTree, partitionProjects, type Chat, type ChatRow } from "./tree"
 
@@ -28,10 +28,7 @@ function membership(keys: () => readonly string[]) {
 
 export function createTreeState(ctx: SidebarContext) {
   const { view, marks, projectOrder: savedOrder } = ctx.stores
-  const indexes = createMemo(mapArray(
-    () => ctx.servers.list().map((id) => ctx.servers.get(id)).filter((s): s is ServerRef => !!s),
-    createSessionIndex,
-  ))
+  const indexes = createSessionIndexes(ctx, "active")
   const byServer = createMemo(() => new Map(indexes().map((index) => [index.server.id, index])))
   const indexFor = (server: string) => byServer().get(server)
   const actions = createChatActions(ctx, indexFor)

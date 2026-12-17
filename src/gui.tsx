@@ -1,6 +1,8 @@
-import { Plugin, Store, Style, type SetupContext } from "@opencode/plugin/gui"
+import { Plugin, SettingsPage, Store, Style, type SetupContext } from "@opencode/plugin/gui"
 import { Schema } from "effect"
 import { ErrorBoundary, Show } from "solid-js"
+import { ArchivePage } from "./archive-page"
+import archiveCss from "./archive.css?raw"
 import { modelIcons } from "./model-icons"
 import { mountSidebar } from "./sidebar"
 import { createTreeState, type TreeState } from "./tree-state"
@@ -70,6 +72,19 @@ const definition = Plugin.define({
       archive: "Archive",
       archiveChat: "Archive: {{name}}",
       archived: "Chat archived",
+      archiveTitle: "Archived chats",
+      archiveSearch: "Search archived chats",
+      allProjects: "All projects",
+      today: "Today",
+      yesterday: "Yesterday",
+      earlier: "Earlier",
+      restore: "Restore",
+      restoreChat: "Restore: {{name}}",
+      restored: "Chat restored",
+      archiveEmpty: "No archived chats",
+      noMatches: "No matching chats",
+      clearFilters: "Clear filters",
+      showMore: "Show more",
       undo: "Undo",
       showInList: "Open in list",
       delete: "Delete…",
@@ -125,6 +140,19 @@ const definition = Plugin.define({
       archive: "В архив",
       archiveChat: "В архив: {{name}}",
       archived: "Чат в архиве",
+      archiveTitle: "Архив чатов",
+      archiveSearch: "Поиск по архиву",
+      allProjects: "Все проекты",
+      today: "Сегодня",
+      yesterday: "Вчера",
+      earlier: "Ранее",
+      restore: "Восстановить",
+      restoreChat: "Восстановить: {{name}}",
+      restored: "Чат восстановлен",
+      archiveEmpty: "Архив пуст",
+      noMatches: "Чаты не найдены",
+      clearFilters: "Сбросить фильтры",
+      showMore: "Показать ещё",
       undo: "Отменить",
       showInList: "Открыть в списке",
       delete: "Удалить…",
@@ -141,7 +169,16 @@ export type SidebarContext = SetupContext<typeof definition>
 export default Plugin.define({
   ...definition,
   setup(ctx) {
-    ctx.add(Style, css)
+    ctx.add(Style, css + "\n" + archiveCss)
+    ctx.add(SettingsPage, {
+      id: "session-tree-archive",
+      icon: "archive",
+      get title() { return ctx.t("archiveTitle") },
+      get entries() {
+        return [{ id: "session-tree-archive", title: ctx.t("archiveTitle"), keywords: ctx.t("restore") }]
+      },
+      render: () => <ArchivePage ctx={ctx} />,
+    })
     const view = ctx.stores.view
     const ui = ctx.ui
 
