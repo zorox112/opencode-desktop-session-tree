@@ -32,9 +32,15 @@ interface TreeNode {
   count: number
 }
 
-export type ChatRow = TreeNode & { sessionID: string; title?: never }
-export type ProjectRow = TreeNode & { title: string; sessionID?: never }
-export type Row = ProjectRow | ChatRow
+export type ChatRow = TreeNode & { sessionID: string; title?: never; forkOf?: string; section?: never }
+export type ProjectRow = TreeNode & { title: string; sessionID?: never; section?: never }
+export type SectionRow = TreeNode & { title: string; sessionID?: never; section: true; parent: string }
+export type Row = ProjectRow | SectionRow | ChatRow
+export type Sections = Readonly<Record<string, readonly {
+  key: string
+  title: string
+  chats: readonly string[]
+}[]>>
 
 export function sessionKey(server: string, id: string) {
   return `${server}\n${id}`
@@ -61,7 +67,7 @@ export function partitionProjects(order: readonly string[], rows: ReadonlyMap<st
   const hidden: ProjectRow[] = []
   for (const id of order) {
     const row = rows.get(id)
-    if (!row || row.sessionID !== undefined) continue
+    if (!row || row.sessionID !== undefined || row.section) continue
     if (keys.size && keys.has(projectPathKey(row.server, row.directory))) hidden.push(row)
     else visible.push(id)
   }
@@ -96,7 +102,7 @@ export function indexProjects(server: string, metadata: readonly ProjectInfo[], 
     const projectID = project?.id ?? id
     const key = `project\n${server}\n${projectID === "global" ? path : projectID}`
     const existing = rows.get(key)
-    if (existing && existing.sessionID === undefined) return existing
+    if (existing && existing.sessionID === undefined && !existing.section) return existing
     const root = project?.canonical || directory
     const group: ProjectRow = {
       key, server, directory: root, title: project?.name?.trim() || folderName(root),
@@ -130,7 +136,6 @@ export function indexProjects(server: string, metadata: readonly ProjectInfo[], 
 interface Branch {
   row: ChatRow
   group: ProjectRow
-  forkOf?: string
   visitedFrom?: string
 }
 
@@ -140,9 +145,9 @@ function attachBranches(chats: Map<string, Branch>) {
   for (const start of chats.values()) {
     let node = start
     while (!node.row.parent) {
-      const { group, row, forkOf } = node
+      const { group, row } = node
       node.visitedFrom = start.row.key
-      const parent = forkOf ? chats.get(forkOf) : undefined
+      const parent = row.forkOf ? chats.get(row.forkOf) : undefined
       if (!parent || parent.group !== group || parent.visitedFrom === start.row.key) {
         group.children.push(row.key)
         row.parent = group.key
@@ -194,7 +199,54 @@ function orderBranches(rows: Map<string, Row>, saved: ChatOrder, pinned: readonl
   return { lifted, additions }
 }
 
-export function buildTree(sources: readonly Source[], pinned: readonly string[] = [], saved: ChatOrder = {}) {
+// Sections partition the project's ordered roots, never the edges of a fork
+// tree. Removing a section therefore also restores the original project order.
+function applySections(rows: Map<string, Row>, projects: string[], sections: Sections) {
+  for (const id of projects) {
+    const project = rows.get(id) as ProjectRow
+    const entries = sections[projectPathKey(project.server, project.directory)]
+    if (!entries?.length) continue
+    const owners = new Map<string, SectionRow>()
+    const children: string[] = []
+    for (const entry of entries) {
+      if (rows.has(entry.key)) continue
+      const section: SectionRow = {
+        key: entry.key, title: entry.title, section: true, parent: id, server: project.server,
+        directory: project.directory, children: [], count: 0,
+      }
+      rows.set(entry.key, section)
+      children.push(entry.key)
+      for (const root of entry.chats) owners.set(root, section)
+    }
+    for (const key of project.children) {
+      const root = rows.get(key) as ChatRow
+      // Active children of an archived root can temporarily appear at this level.
+      const owner = owners.get(root.forkOf ?? key)
+      if (!owner) children.push(key)
+      else {
+        root.parent = owner.key
+        owner.children.push(key)
+        owner.count++
+      }
+    }
+    project.children = children
+  }
+}
+
+// Only whole conversations may cross section boundaries, within one project.
+export function sectionTransfer(rows: ReadonlyMap<string, Row>, source: string, destination: string) {
+  const chat = rows.get(source)
+  const target = rows.get(destination)
+  if (!chat?.sessionID || chat.forkOf || !chat.parent || !target || target.sessionID !== undefined) return
+  const parent = rows.get(chat.parent)
+  if (!parent || parent.sessionID !== undefined || parent.key === destination) return
+  if ((parent.parent ?? parent.key) !== (target.parent ?? target.key)) return
+  return { project: projectPathKey(target.server, target.directory), section: target.section ? target.key : undefined }
+}
+
+export function buildTree(
+  sources: readonly Source[], pinned: readonly string[] = [], saved: ChatOrder = {}, sections: Sections = {},
+) {
   const rows = new Map<string, Row>()
   const chats = new Map<string, Branch>()
   const projectActivity = new Map<string, number>()
@@ -211,14 +263,12 @@ export function buildTree(sources: readonly Source[], pinned: readonly string[] 
       if (!group) continue
       const row: ChatRow = {
         key, server, directory: chat.location.directory, sessionID: chat.id, children: [], count: 0,
+        forkOf: chat.fork && sessionKey(server, chat.fork.sessionID),
       }
       projectActivity.set(group.key, Math.max(projectActivity.get(group.key) ?? 0, chat.time.updated))
       group.count++
       rows.set(key, row)
-      chats.set(key, {
-        row, group,
-        forkOf: chat.fork && sessionKey(server, chat.fork.sessionID),
-      })
+      chats.set(key, { row, group })
     }
 
     // Adding a directory registers a project even before it has any sessions.
@@ -238,7 +288,9 @@ export function buildTree(sources: readonly Source[], pinned: readonly string[] 
 
   attachBranches(chats)
   const projects = [...projectActivity].sort((a, b) => b[1] - a[1]).map(([key]) => key)
-  return { projects, rows, ...orderBranches(rows, saved, pinned) }
+  const order = orderBranches(rows, saved, pinned)
+  applySections(rows, projects, sections)
+  return { projects, rows, ...order }
 }
 
 export function ancestors(rows: ReadonlyMap<string, Row>, key: string) {

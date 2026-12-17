@@ -3,14 +3,15 @@ import { createEffect, createSelector, createSignal, onCleanup, Show } from "sol
 import type { ChatAction, ChatTarget } from "./chat-actions"
 import type { SidebarContext } from "./gui"
 import { serverUnread } from "./status"
-import type { ProjectRow } from "./tree"
+import type { ProjectRow, SectionRow } from "./tree"
 import type { TreeState } from "./tree-state"
 
-type Target = ChatTarget | ProjectRow
-type Action = ChatAction | "hideProject" | "newChat"
+type Target = ChatTarget | ProjectRow | SectionRow
+type Action = ChatAction | "hideProject" | "newChat" | "newSection" | "renameSection" | "removeSection"
 
 const icons = {
   newChat: "plus", hideProject: "outline-eye-slash",
+  newSection: "folder-add-left", renameSection: "edit", removeSection: "minus",
   fork: "fork", rename: "edit", export: "download",
   pin: "pin", unpin: "pin", markRead: "eye", markUnread: "outline-eye-slash",
   showInList: "bullet-list", archive: "archive", delete: "trash",
@@ -100,10 +101,14 @@ export function createRowMenu(ctx: SidebarContext, state: TreeState) {
       const action = props.action
       close()
       if (!row) return
-      if (action === "hideProject") {
-        if (row.sessionID === undefined) state.projectActions.hide(row)
+      if (action === "newSection" || action === "renameSection") {
+        if (row.sessionID === undefined) void state.sectionActions.edit(row)
+      } else if (action === "removeSection") {
+        if (row.sessionID === undefined && row.section) state.sectionActions.remove(row)
+      } else if (action === "hideProject") {
+        if (row.sessionID === undefined && !row.section) state.projectActions.hide(row)
       } else if (action === "newChat") {
-        if (row.sessionID === undefined) void createChat(row)
+        if (row.sessionID === undefined && !row.section) void createChat(row)
       } else if (row.sessionID !== undefined) void run(action, row)
     }
     const label = () => props.action === "newChat" ? "untitled"
@@ -132,9 +137,15 @@ export function createRowMenu(ctx: SidebarContext, state: TreeState) {
         onKeyDown={navigate}
       >
         <Show when={selected()} keyed>
-          {(row) => row.sessionID === undefined ? (
+          {(row) => row.sessionID === undefined ? row.section ? (
+            <>
+              <Item action="renameSection" />
+              <Item action="removeSection" />
+            </>
+          ) : (
             <>
               <Item action="newChat" disabled={!ctx.servers.get(row.server)?.connected || !!creating()} />
+              <Item action="newSection" />
               <div role="separator" />
               <Item action="hideProject" />
             </>

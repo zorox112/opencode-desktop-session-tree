@@ -223,6 +223,7 @@
 /* Keep every heading and subtree in place until the drop. */
 .ocft-reordering { overflow-anchor: none; }
 .ocft-tree:not(.ocft-reordering) .ocft-node:not(:only-child) > .ocft-chat .ocft-model { cursor: grab; }
+.ocft-tree:not(.ocft-reordering) .ocft-section .ocft-node[data-root] > .ocft-chat .ocft-model { cursor: grab; }
 .ocft-reordering, .ocft-reordering .ocft-row .ocft-name, .ocft-reordering .ocft-movable .ocft-grip { cursor: grabbing; }
 .ocft-dragging > .ocft-row > .ocft-name {
   background: var(--ocft-hover);
@@ -262,6 +263,35 @@
 }
 .ocft-drop-line[data-edge="top"]::after { top: 3px; rotate: 225deg; }
 .ocft-drop-line[data-edge="bottom"]::after { bottom: 3px; rotate: 45deg; }
+
+.ocft-section-heading .ocft-name {
+  padding-inline-start: var(--ocft-indent);
+  gap: var(--ocft-gap);
+  font-weight: 500;
+}
+.ocft-section-heading .ocft-chevron { margin-inline-end: calc(-1 * var(--ocft-gap)); }
+.ocft-section-heading .ocft-name > svg { color: var(--ocft-subtle); }
+.ocft-row.ocft-section-heading .ocft-more {
+  inset-inline-end: var(--ocft-badge);
+  opacity: var(--ocft-reveal);
+}
+.ocft-section-heading:is(:hover, .ocft-selected) { background: var(--ocft-hover); }
+.ocft-section-heading.ocft-active { background: var(--ocft-selected); }
+.ocft-empty-section {
+  margin-inline: calc(var(--ocft-indent) + var(--ocft-arrow)) 5px;
+  padding: 5px 7px;
+  border: 1px dashed var(--ocft-line);
+  border-radius: 7px;
+  font-size: 11px;
+  text-align: center;
+  color: var(--ocft-subtle);
+}
+.ocft-drop-target > :is(.ocft-section-heading, .ocft-name),
+.ocft-drop-target > .ocft-empty-section {
+  background: color-mix(in srgb, var(--ocft-focus) 10%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ocft-focus);
+}
+.ocft-drop-target > .ocft-empty-section { color: var(--ocft-text); border-color: transparent; }
 
 /* Top-level model marks align with the project label. Only forks indent further. */
 .ocft-children > li {

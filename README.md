@@ -50,6 +50,9 @@ Choose **Settings → General → Interface layout → Side tabs**. The sidebar 
 | Browse branches | Click a project name or the arrow beside a chat to collapse or expand it. Click the chat title to open it. The tree remembers collapsed branches and your last view. |
 | Reorder projects | Drag a folder icon or project name. The line marks where the project will land. Hold near an edge to scroll. Press **Esc** or drop outside the tree to cancel. |
 | Reorder chats | Drag a chat by its title or model icon within the project. Its forks move with it. Reorder forks under the same parent. Pinned branches stay above unpinned ones. |
+| Create a section | Choose **… → Create section** on a project, then enter a name. The section starts empty. |
+| Move a conversation | Drag the root chat onto a section in the same project. The whole branch moves together; forks cannot be detached. Drop it on the project heading to move it back. |
+| Manage a section | Click its name to collapse it. Use **…** to rename or remove it. Removing the section returns its chats to the project. |
 | Pin a branch | Choose **Pin in project** to move a chat and its parents to the top of the project. |
 | Archive a chat | Hover over the chat and click the archive icon, or right-click and choose **Archive**. Only this chat leaves the tree. Its active forks stay visible. |
 | Restore a chat | Click **Undo** in the notification, or go to **Settings → Archived chats** and click **Restore**. |

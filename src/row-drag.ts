@@ -7,9 +7,11 @@ export function createRowDrag(
   pane: () => HTMLElement,
   siblings: (source: string) => readonly string[],
   move: (source: string, target: Placement) => void,
+  transfer: (source: string, destination: string) => void,
 ) {
   const [drag, setDrag] = createSignal<{ keys: readonly string[]; source: string }>()
   const [marker, setMarker] = createSignal<Marker>()
+  const [destination, setDestination] = createSignal<string>()
   let cancel: (() => void) | undefined
   let suppressClick = false
   onCleanup(() => cancel?.())
@@ -28,8 +30,10 @@ export function createRowDrag(
     const handle = event.currentTarget as HTMLButtonElement
     const item = handle.closest("li")!
     const container = item.parentElement!
-    if (container.childElementCount < 2) return
     const chat = item.classList.contains("ocft-node")
+    if (!chat && container.childElementCount < 2) return
+    const project = item.hasAttribute("data-root") ? item.closest(".ocft-project") : null
+    const origin = project && container.closest<HTMLElement>("[data-container]")
     const list = pane()
     const { pointerId, clientY } = event
     const listeners = new AbortController()
@@ -75,7 +79,17 @@ export function createRowDrag(
       const bounds = list.getBoundingClientRect()
       const { clientX: x, clientY: y } = pointer
       const inside = x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom
-      // A drop on a different parent, project, or pin group is not a move.
+      // Pointer capture keeps event.target on the handle. Hit-test the actual
+      // section, including its empty state, collapsed heading and descendants.
+      const target = inside && origin ? document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-container]") : null
+      if (target && target !== origin && target.closest(".ocft-project") === project) {
+        if (time !== undefined) scrollAtEdge(bounds, y, time)
+        to = from
+        setMarker(undefined)
+        setDestination(target.dataset.container)
+        return
+      }
+      setDestination(undefined)
       if (!inside || (chat && (y < groups[0].getBoundingClientRect().top - 4
         || y > groups[groups.length - 1].getBoundingClientRect().bottom + 4))) {
         edgeDirection = 0
@@ -113,14 +127,17 @@ export function createRowDrag(
       if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId)
       cancel = undefined
       setMarker(undefined)
+      const into = destination()
+      setDestination(undefined)
       try {
-        if (!commit || to === from || !handle.isConnected || !sameOrder(keys, siblings(source))) return
+        if (!commit || (!into && to === from) || !handle.isConnected || !sameOrder(keys, siblings(source))) return
         // Keep scroll anchoring off through the DOM move. Otherwise Chromium
         // compensates for removing the source above the viewport on release.
         const scroll = list.scrollTop
-        move(source, { key: keys[to], side: to < from ? "before" : "after" })
+        if (into) transfer(source, into)
+        else move(source, { key: keys[to], side: to < from ? "before" : "after" })
         list.scrollTop = scroll
-        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        if (handle.isConnected && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
           handle.animate([{ background: "var(--ocft-selected)" }, { background: "transparent" }], 450)
         }
       } finally {
@@ -139,7 +156,7 @@ export function createRowDrag(
         // is contiguous, but can exclude pinned siblings at the same level.
         keys = siblings(source)
         from = to = keys.indexOf(source)
-        if (from < 0 || keys.length < 2 || !handle.isConnected) return finish()
+        if (from < 0 || (keys.length < 2 && !origin) || !handle.isConnected) return finish()
         const children = Array.from(container.children)
         const offset = children.indexOf(item) - from
         if (offset < 0 || offset + keys.length > children.length) return finish()
@@ -191,6 +208,7 @@ export function createRowDrag(
   return {
     dragging: () => drag()?.source,
     isDragging: createSelector(() => drag()?.source),
+    isDestination: createSelector(destination),
     marker, start, keydown,
     // Chromium dispatches a click on the captured button even after a drop.
     clicked: (event: MouseEvent) => !suppressClick || event.detail === 0,

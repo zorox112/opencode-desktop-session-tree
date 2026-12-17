@@ -6,6 +6,7 @@ import type { SidebarContext } from "./gui"
 import { modelBadge } from "./model"
 import { createProjectActions } from "./project-actions"
 import { moveRow, projectOrder, sameOrder, type Placement } from "./row-order"
+import { createSectionActions } from "./section-actions"
 import { createSessionIndexes } from "./sessions"
 import { familyStatus, resultStatus, type Badge } from "./status"
 import { ancestors, buildTree, orderKey, partitionProjects, type Chat, type ChatRow } from "./tree"
@@ -44,7 +45,8 @@ export function createTreeState(ctx: SidebarContext) {
     projects: projects(),
     folders: server.builtin ? ctx.stores.folders.value : undefined,
     sessions: sessions(),
-  })), pins(), chatOrder.value))
+  })), pins(), chatOrder.value, ctx.stores.sections.value))
+  const sectionActions = createSectionActions(ctx, () => tree().rows)
   // Remember the initial order once, then only prepend genuinely new chats.
   // Keep absent IDs so archiving and undo don't discard a manual position.
   createEffect(() => {
@@ -85,7 +87,9 @@ export function createTreeState(ctx: SidebarContext) {
     const row = rows.get(source)
     if (!row) return []
     if (!row.parent) return projects()
-    const children = rows.get(row.parent)!.children
+    const parent = rows.get(row.parent)!
+    const children = rows.get(parent.children[0])?.section
+      ? parent.children.filter((id) => !rows.get(id)?.section) : parent.children
     if (!lifted.size) return children
     const first = lifted.has(source)
     return children.filter((id) => lifted.has(id) === first)
@@ -141,7 +145,7 @@ export function createTreeState(ctx: SidebarContext) {
 
   return {
     indexes, tree, projects, siblings, move, toggle, collapsed, current, currentPath, active,
-    pinned, manuallyUnread, chat, modelFor, statusOf, actions, projectActions,
+    pinned, manuallyUnread, chat, modelFor, statusOf, actions, projectActions, sectionActions,
   }
 }
 
