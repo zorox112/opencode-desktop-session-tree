@@ -50,6 +50,17 @@ export function SessionTree(props: { ctx: SidebarContext; state: TreeState }) {
     return `${state.chat(badge.row).title?.trim() || ctx.t("untitled")} — ${ctx.t(`status.${badge.status}`)}`
   }
 
+  function ShellMark(props: { id: string }) {
+    const label = () => ctx.t("status.shells", { count: state.shellCounts[props.id] })
+    return (
+      <Show when={state.shellCounts[props.id]}>
+        <span class="ocft-shell" role="img" aria-label={label()} title={label()}>
+          <ui.Icon name="terminal" size="small" />
+        </span>
+      </Show>
+    )
+  }
+
   function StatusMark(props: { state: Indicator; quiet?: boolean; label: string }) {
     return (
       <span
@@ -128,6 +139,7 @@ export function SessionTree(props: { ctx: SidebarContext; state: TreeState }) {
             <Show when={indexes().length > 1}>
               <span class="ocft-server">{server()?.name}</span>
             </Show>
+            <ShellMark id={props.id} />
             <Show when={badge()}>
               {(item) => <StatusMark state={item().status} label={badgeTitle(item())} />}
             </Show>
@@ -189,6 +201,7 @@ export function SessionTree(props: { ctx: SidebarContext; state: TreeState }) {
             <ui.Icon name="sessions-stack" />
             <span class="ocft-label" dir="auto">{row().title}</span>
             <span class="ocft-count">{row().children.length}</span>
+            <ShellMark id={props.id} />
             <Show when={badge()}>
               {(item) => <StatusMark state={item().status} label={badgeTitle(item())} />}
             </Show>
@@ -293,6 +306,7 @@ export function SessionTree(props: { ctx: SidebarContext; state: TreeState }) {
             <Show when={state.pinned(props.id)}>
               <span class="ocft-pin" role="img" aria-label={ctx.t("pinned")}><ui.Icon name="pin" size="small" /></span>
             </Show>
+            <ShellMark id={props.id} />
             <Show when={indicator()}>
               {(state) => <StatusMark state={state()} quiet={!badge()} label={statusLabel()} />}
             </Show>

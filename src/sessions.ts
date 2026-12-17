@@ -3,6 +3,7 @@ import { createKeyed, type ServerRef } from "@opencode/plugin/gui"
 import { batch, createEffect, createMemo, createSignal, mapArray, onCleanup, untrack, type Signal } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import type { SidebarContext } from "./gui"
+import { watchShells } from "./shells"
 import { samePosition, type Chat } from "./tree"
 
 async function loadChats(client: OpenCodeClient, signal: AbortSignal, archived: boolean) {
@@ -53,6 +54,7 @@ export function createSessionIndex(server: ServerRef, archived: boolean) {
     return [...snapshot, ...server.data.project.list().filter((project) => !known.has(project.id))]
   })
   const [sessions, setSessions] = createSignal<Chat[]>([])
+  const [shells, setShells] = createSignal<string[]>([])
   const [loading, setLoading] = createSignal(true)
   const [failed, setFailed] = createSignal(false)
   const [attempt, retry] = createSignal(0)
@@ -117,7 +119,10 @@ export function createSessionIndex(server: ServerRef, archived: boolean) {
       setLoading(true)
       setFailed(false)
 
-      if (!archived) syncRequests(data.session)
+      if (!archived) {
+        syncRequests(data.session)
+        watchShells(data, client, signal, setShells)
+      }
 
       // The GUI's project.list() omits archived projects, but session.list()
       // still returns their chats. Keep the full project index, including
@@ -207,7 +212,7 @@ export function createSessionIndex(server: ServerRef, archived: boolean) {
   )
 
   return {
-    server, projects, sessions, chat, loading, failed, selections, selectModel,
+    server, projects, sessions, shells, chat, loading, failed, selections, selectModel,
     markViewed,
     forget: (id: string) => put(id),
     remember: (chat: Chat) => put(chat.id, chat),

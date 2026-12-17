@@ -1,6 +1,6 @@
 import { createKeyed, type ServerRef } from "@opencode/plugin/gui"
 import { createEffect, createMemo, createSelector } from "solid-js"
-import { unwrap } from "solid-js/store"
+import { createStore, reconcile, unwrap } from "solid-js/store"
 import { createChatActions } from "./chat-actions"
 import type { SidebarContext } from "./gui"
 import { modelBadge } from "./model"
@@ -9,7 +9,7 @@ import { moveRow, projectOrder, sameOrder, type Placement } from "./row-order"
 import { createSectionActions } from "./section-actions"
 import { createSessionIndexes } from "./sessions"
 import { familyStatus, resultStatus, type Badge } from "./status"
-import { ancestors, buildTree, orderKey, partitionProjects, type Chat, type ChatRow } from "./tree"
+import { ancestors, buildTree, orderKey, partitionProjects, sessionKey, type Chat, type ChatRow } from "./tree"
 
 function liveStatus(session: ServerRef["data"]["session"], id: string) {
   return familyStatus(id, session.family(id), (member) => {
@@ -47,6 +47,22 @@ export function createTreeState(ctx: SidebarContext) {
     sessions: sessions(),
   })), pins(), chatOrder.value, ctx.stores.sections.value))
   const sectionActions = createSectionActions(ctx, () => tree().rows)
+  // Walk only live shells up to their visible rows. A shell starting or
+  // stopping should neither rebuild the tree nor invalidate every chat.
+  const [shellCounts, setShellCounts] = createStore<Record<string, number>>({})
+  createEffect(() => {
+    const counts: Record<string, number> = {}
+    for (const { server, shells } of indexes()) {
+      if (!server.connected) continue
+      for (const id of shells()) {
+        const { rows } = tree()
+        let key = sessionKey(server.id, server.data.session.root(id))
+        for (const parent of ancestors(rows, key)) if (collapsed(parent)) key = parent
+        counts[key] = (counts[key] ?? 0) + 1
+      }
+    }
+    setShellCounts(reconcile(counts))
+  })
   // Remember the initial order once, then only prepend genuinely new chats.
   // Keep absent IDs so archiving and undo don't discard a manual position.
   createEffect(() => {
@@ -145,7 +161,7 @@ export function createTreeState(ctx: SidebarContext) {
 
   return {
     indexes, tree, projects, siblings, move, toggle, collapsed, current, currentPath, active,
-    pinned, manuallyUnread, chat, modelFor, statusOf, actions, projectActions, sectionActions,
+    pinned, manuallyUnread, chat, modelFor, statusOf, shellCounts, actions, projectActions, sectionActions,
   }
 }
 

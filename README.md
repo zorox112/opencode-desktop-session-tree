@@ -70,6 +70,7 @@ The icon on the **left** shows the model family for that chat or fork. A lightni
 | On the right | Meaning |
 | --- | --- |
 | Spinning ring | Working or creating a fork |
+| Terminal `>_` | A shell is running. Hover for the count. Collapsed branches, sections and projects include shells in hidden chats. |
 | Shield | Waiting for permission |
 | Speech bubble | Waiting for your answer |
 | Blue dot | New reply or manually marked unread |

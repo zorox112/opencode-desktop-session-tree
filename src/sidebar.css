@@ -156,7 +156,9 @@
   --ocft-reveal: 0;
   --ocft-action: var(--ocft-reveal);
   --ocft-more: 0;
-  --ocft-badge: 0px;
+  --ocft-status-space: 0px;
+  --ocft-shell-space: 0px;
+  --ocft-badge: calc(var(--ocft-status-space) + var(--ocft-shell-space));
   position: relative;
   display: flex;
   align-items: center;
@@ -171,7 +173,8 @@
 .ocft-project:only-child > .ocft-project-heading,
 .ocft-project-heading:has(.ocft-add .ocft-spinner) { --ocft-action: 1; }
 .ocft-row:has(.ocft-status:not(.ocft-quiet)),
-.ocft-row:is(:hover, :has(:focus-visible)):has(.ocft-status) { --ocft-badge: 26px; }
+.ocft-row:is(:hover, :has(:focus-visible)):has(.ocft-status) { --ocft-status-space: 26px; }
+.ocft-row:has(.ocft-shell) { --ocft-shell-space: 26px; }
 
 .ocft-row .ocft-name {
   flex: 1 1 0;
@@ -341,11 +344,12 @@
 /* The hovered action must never replace a clickable badge under the pointer.
    Keep extensions on the outside and reveal the archive button to their left. */
 .ocft-chat:has(> .ocft-extras > *) .ocft-name { padding-inline-end: 3px; }
-.ocft-chat:has(> .ocft-extras > *) .ocft-status {
+.ocft-chat:has(> .ocft-extras > *) :is(.ocft-shell, .ocft-status) {
   position: static;
   flex: none;
   margin-inline: auto 4px;
 }
+.ocft-chat:has(> .ocft-extras > *) .ocft-shell + .ocft-status { margin-inline-start: 0; }
 .ocft-chat:has(> .ocft-extras > *) > button.ocft-archive {
   position: relative;
   width: calc(var(--ocft-action) * var(--ocft-target));
@@ -396,9 +400,10 @@
 }
 
 .ocft-pin { display: flex; color: var(--ocft-subtle); }
-.ocft-status {
+.ocft-shell, .ocft-status {
+  --ocft-end: 8px;
   position: absolute;
-  inset-inline-end: 8px;
+  inset-inline-end: var(--ocft-end);
   inset-block-start: calc(50% - 8px);
   display: grid;
   place-items: center;
@@ -406,10 +411,14 @@
   height: 16px;
   color: var(--ocft-subtle);
 }
-.ocft-chat .ocft-status {
-  inset-inline-end: calc(8px + var(--ocft-action) * var(--ocft-badge));
+.ocft-chat :is(.ocft-shell, .ocft-status) {
+  --ocft-end: calc(8px + var(--ocft-action) * 26px);
 }
-.ocft-chat:not(:hover, :has(:focus-visible)) .ocft-status.ocft-quiet { visibility: hidden; }
+.ocft-shell {
+  inset-inline-end: calc(var(--ocft-end) + var(--ocft-status-space));
+  color: light-dark(#087968, #69cabb);
+}
+.ocft-chat:not(:hover, :has(:focus-visible)) .ocft-status.ocft-quiet { display: none; }
 .ocft-status:is([data-status="approval"], [data-status="question"]) {
   color: var(--v2-state-fg-warning, light-dark(#a35600, #f8bc54));
 }
