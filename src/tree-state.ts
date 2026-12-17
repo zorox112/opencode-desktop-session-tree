@@ -5,10 +5,10 @@ import { createChatActions } from "./chat-actions"
 import type { SidebarContext } from "./gui"
 import { modelBadge } from "./model"
 import { createProjectActions } from "./project-actions"
-import { moveProject, projectOrder, sameOrder, type Placement } from "./project-order"
+import { moveRow, projectOrder, sameOrder, type Placement } from "./row-order"
 import { createSessionIndexes } from "./sessions"
 import { familyStatus, resultStatus, type Badge } from "./status"
-import { ancestors, buildTree, partitionProjects, type Chat, type ChatRow } from "./tree"
+import { ancestors, buildTree, orderKey, partitionProjects, type Chat, type ChatRow } from "./tree"
 
 function liveStatus(session: ServerRef["data"]["session"], id: string) {
   return familyStatus(id, session.family(id), (member) => {
@@ -27,7 +27,7 @@ function membership(keys: () => readonly string[]) {
 }
 
 export function createTreeState(ctx: SidebarContext) {
-  const { view, marks, projectOrder: savedOrder } = ctx.stores
+  const { view, marks, projectOrder: savedOrder, chatOrder } = ctx.stores
   const indexes = createSessionIndexes(ctx, "active")
   const byServer = createMemo(() => new Map(indexes().map((index) => [index.server.id, index])))
   const indexFor = (server: string) => byServer().get(server)
@@ -44,7 +44,21 @@ export function createTreeState(ctx: SidebarContext) {
     projects: projects(),
     folders: server.builtin ? ctx.stores.folders.value : undefined,
     sessions: sessions(),
-  })), pins()))
+  })), pins(), chatOrder.value))
+  // Remember the initial order once, then only prepend genuinely new chats.
+  // Keep absent IDs so archiving and undo don't discard a manual position.
+  createEffect(() => {
+    if (!chatOrder.ready()) return
+    const { additions } = tree()
+    if (!additions.size) return
+    chatOrder.update((draft) => {
+      for (const [key, ids] of additions) {
+        const previous = draft[key] ?? []
+        const known = new Set(previous)
+        draft[key] = [...ids.filter((id) => !known.has(id)), ...previous]
+      }
+    })
+  })
   const order = createMemo<string[]>((previous) => projectOrder(tree().projects, savedOrder.value, previous), [])
   // Keep the full order so Undo can put a folder back exactly where it was.
   const groups = createMemo(() => partitionProjects(order(), tree().rows, ctx.stores.hiddenProjects.value))
@@ -52,8 +66,29 @@ export function createTreeState(ctx: SidebarContext) {
   const projectActions = createProjectActions(ctx, () => groups().hidden)
 
   function move(source: string, target: Placement) {
-    const next = moveProject(order(), source, target)
-    if (next) savedOrder.set(next)
+    const parent = tree().rows.get(source)?.parent
+    if (!parent) {
+      const next = moveRow(order(), source, target)
+      if (next) savedOrder.set(next)
+      return
+    }
+    if (!siblings(source).includes(target.key)) return
+    const key = orderKey(tree().rows.get(parent)!)
+    chatOrder.update((draft) => {
+      const next = moveRow(draft[key] ?? [], source, target)
+      if (next) draft[key] = next
+    })
+  }
+
+  function siblings(source: string) {
+    const { rows, lifted } = tree()
+    const row = rows.get(source)
+    if (!row) return []
+    if (!row.parent) return projects()
+    const children = rows.get(row.parent)!.children
+    if (!lifted.size) return children
+    const first = lifted.has(source)
+    return children.filter((id) => lifted.has(id) === first)
   }
 
   function toggle(key: string) {
@@ -105,7 +140,7 @@ export function createTreeState(ctx: SidebarContext) {
   }
 
   return {
-    indexes, tree, projects, move, toggle, collapsed, current, currentPath, active,
+    indexes, tree, projects, siblings, move, toggle, collapsed, current, currentPath, active,
     pinned, manuallyUnread, chat, modelFor, statusOf, actions, projectActions,
   }
 }

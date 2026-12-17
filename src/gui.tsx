@@ -15,6 +15,7 @@ const definition = Plugin.define({
     folders: Store.global(Schema.Array(Schema.String), []),
     hiddenProjects: Store.global(Schema.Array(Schema.String), []),
     projectOrder: Store.global(Schema.Array(Schema.String), []),
+    chatOrder: Store.global(Schema.Record(Schema.String, Schema.Array(Schema.String)), {}),
     marks: Store.global(
       Schema.Struct({ pinned: Schema.Array(Schema.String), unread: Schema.Array(Schema.String) }),
       { pinned: [], unread: [] },

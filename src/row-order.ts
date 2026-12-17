@@ -17,22 +17,26 @@ export function projectOrder(available: readonly string[], saved: readonly strin
 
 export type Placement = { key: string; side: "before" | "after" }
 
-// Only crossing a project heading changes the destination. All of its chats
-// and forks share the gap below it, regardless of the expanded subtree height.
-export function projectSlot(centers: readonly number[], y: number, from: number, previous = from) {
-  let slot = 0
-  for (let i = 0; i < centers.length; i++) {
-    if (i === from) continue
+// Only crossing a sibling's heading changes the destination. Its descendants
+// share the gap below it, regardless of the expanded subtree height.
+export function rowSlot(count: number, center: (i: number) => number, y: number, from: number, previous = from) {
+  // Binary search the siblings excluding the source. This keeps layout reads
+  // per frame logarithmic even in projects with thousands of chats.
+  let low = 0
+  let high = count - 1
+  while (low < high) {
+    const slot = (low + high) >>> 1
+    const i = slot < from ? slot : slot + 1
     // At the center of another heading, move past it in the drag direction.
     // Give the current gap a few pixels of tolerance for small hand movements.
-    const threshold = centers[i] + (i < from ? 4 : -4) + (slot < previous ? -2 : 2)
-    if (y < threshold) break
-    slot++
+    const threshold = center(i) + (i < from ? 4 : -4) + (slot < previous ? -2 : 2)
+    if (y < threshold) high = slot
+    else low = slot + 1
   }
-  return slot
+  return low
 }
 
-export function moveProject(order: readonly string[], source: string, target: Placement) {
+export function moveRow(order: readonly string[], source: string, target: Placement) {
   if (source === target.key || !order.includes(source)) return
   const next = order.filter((key) => key !== source)
   const anchor = next.indexOf(target.key)

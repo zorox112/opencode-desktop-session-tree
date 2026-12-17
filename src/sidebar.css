@@ -222,8 +222,9 @@
 
 /* Keep every heading and subtree in place until the drop. */
 .ocft-reordering { overflow-anchor: none; }
+.ocft-tree:not(.ocft-reordering) .ocft-node:not(:only-child) > .ocft-chat .ocft-model { cursor: grab; }
 .ocft-reordering, .ocft-reordering .ocft-row .ocft-name, .ocft-reordering .ocft-movable .ocft-grip { cursor: grabbing; }
-.ocft-dragging .ocft-project-heading .ocft-name {
+.ocft-dragging > .ocft-row > .ocft-name {
   background: var(--ocft-hover);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ocft-focus) 45%, transparent);
 }

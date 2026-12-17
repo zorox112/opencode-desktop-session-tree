@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { ancestors, buildTree, partitionProjects, projectPathKey, samePosition, sessionKey, type Chat } from "../src/tree.ts"
+import { ancestors, buildTree, orderKey, partitionProjects, projectPathKey, samePosition, sessionKey, type Chat } from "../src/tree.ts"
+import { moveRow } from "../src/row-order.ts"
 import { chat, key, source } from "./fixtures.ts"
 
-test("chat details can refresh in place, but moves, forks, archives and activity change placement", () => {
+test("chat details and activity refresh in place, but moves, forks and archives change placement", () => {
   const before = chat("one", 4, "root")
   assert(samePosition(before, {
     ...before, title: "Renamed", model: { id: "m", providerID: "p" }, outcome: "succeeded",
@@ -12,7 +13,7 @@ test("chat details can refresh in place, but moves, forks, archives and activity
   assert(!samePosition(before, { ...before, projectID: "other" }))
   assert(!samePosition(before, { ...before, location: { directory: "/new" } }))
   assert(!samePosition(before, chat("one", 4, "other")))
-  assert(!samePosition(before, chat("one", 5, "root")))
+  assert(samePosition(before, chat("one", 5, "root")))
   assert(!samePosition(before, { ...before, time: { ...before.time, archived: 5 } }))
 })
 
@@ -92,7 +93,7 @@ test("visibility follows a folder across Git IDs, but not to another server or a
   assert.deepEqual(groups.hidden[1].children, [key("root")])
 })
 
-test("a recent nested fork lifts its whole thread and project above newer roots", () => {
+test("first load preserves the incoming branch order and places nested forks under their parents", () => {
   const { rows, projects } = buildTree([source([
     chat("nested", 10, "branch"),
     chat("other project", 9, undefined, "docs"),
@@ -105,6 +106,51 @@ test("a recent nested fork lifts its whole thread and project above newer roots"
   assert.deepEqual(rows.get(projects[0])?.children, [key("root"), key("another root")])
   assert.deepEqual(rows.get(key("root"))?.children, [key("branch"), key("sibling")])
   assert.deepEqual([...ancestors(rows, key("nested"))], [key("branch"), key("root"), projects[0]])
+})
+
+test("manual root and fork orders survive shuffled snapshots, new activity, archiving and restoration", () => {
+  const root = chat("root", 4)
+  const other = chat("other", 10)
+  const a = chat("a", 12, "root")
+  const b = chat("b", 11, "root")
+  const nested = chat("nested", 100, "a")
+  const data = source([root, other, a, b, nested])
+  const initial = buildTree([data])
+  const project = initial.projects[0]
+  const folder = orderKey(initial.rows.get(project)!)
+  const saved = Object.fromEntries(initial.additions)
+  assert.deepEqual(saved[folder], [key("root"), key("other")])
+  saved[folder] = moveRow(saved[folder], key("root"), { key: key("other"), side: "after" })!
+  saved[key("root")] = moveRow(saved[key("root")], key("b"), { key: key("a"), side: "before" })!
+  nested.time.updated = 9999
+  data.sessions = [nested, a, root, b, other]
+  const again = buildTree([data], [], saved)
+  assert.equal(again.additions.size, 0)
+  assert.deepEqual(again.rows.get(project)?.children, [key("other"), key("root")])
+  assert.deepEqual(again.rows.get(key("root"))?.children, [key("b"), key("a")])
+  assert.deepEqual(again.rows.get(key("a"))?.children, [key("nested")])
+
+  root.time.archived = 5
+  const archived = buildTree([data], [], saved)
+  assert.deepEqual(archived.rows.get(project)?.children, [key("a"), key("b"), key("other")])
+  saved[folder] = [...archived.additions.get(folder)!, ...saved[folder]]
+  delete root.time.archived
+  data.sessions.push(chat("new", 1), chat("fork", 1, "root"))
+  const restored = buildTree([data], [], saved)
+  assert.deepEqual(restored.rows.get(project)?.children, [key("new"), key("other"), key("root")])
+  assert.deepEqual(restored.rows.get(key("root"))?.children, [key("fork"), key("b"), key("a")])
+  assert.deepEqual(restored.additions.get(folder), [key("new")])
+})
+
+test("manual order follows Git aliases without affecting the same path on another server", () => {
+  const local = source([chat("a", 1), chat("b", 2)])
+  const saved = Object.fromEntries(buildTree([local]).additions)
+  const remote = source([...local.sessions].reverse(), "remote")
+  local.projects[0].id = "git"
+  local.sessions = remote.sessions.map((c) => ({ ...c, projectID: "git" }))
+  const result = buildTree([local, remote], [], saved)
+  assert.deepEqual(result.rows.get("project\nlocal\ngit")?.children, [key("a"), key("b")])
+  assert.deepEqual(result.rows.get("project\nremote\napp")?.children, [sessionKey("remote", "b"), sessionKey("remote", "a")])
 })
 
 test("archiving the parent keeps its forks reachable; agent sessions and duplicates stay out", () => {
@@ -143,15 +189,17 @@ test("archived chats cannot add folders or change project activity; registered e
 
 test("pinning a nested fork raises its ancestors only within its own project", () => {
   const data = source([
-    chat("root", 1), chat("other", 8), chat("sibling", 7, "root"),
+    chat("other", 8), chat("root", 1), chat("sibling", 7, "root"),
     chat("branch", 2, "root"), chat("nested", 3, "branch"), chat("recent", 9, undefined, "docs"),
   ])
-  const { projects, rows } = buildTree([data], [key("nested")])
+  const saved = Object.fromEntries(buildTree([data]).additions)
+  const { projects, rows, lifted } = buildTree([data], [key("nested")], saved)
+  assert.deepEqual(lifted, new Set([key("root"), key("branch"), key("nested")]))
   assert.equal(rows.get(projects[0])?.title, "docs")
   assert.deepEqual(rows.get(projects[1])?.children, [key("root"), key("other")])
   assert.deepEqual(rows.get(key("root"))?.children, [key("branch"), key("sibling")])
   assert.deepEqual(rows.get(key("branch"))?.children, [key("nested")])
-  assert.deepEqual(buildTree([data]).rows.get(projects[1])?.children, [key("other"), key("root")])
+  assert.deepEqual(buildTree([data], [], saved).rows.get(projects[1])?.children, [key("other"), key("root")])
 })
 
 test("servers, projects and non-repository directories isolate unrelated conversations", () => {

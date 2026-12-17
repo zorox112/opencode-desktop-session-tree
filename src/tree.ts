@@ -12,7 +12,7 @@ export type TreeChat = Pick<Chat, "id" | "location" | "projectID" | "parentID" |
 export function samePosition(a: Chat, b: Chat) {
   return a.id === b.id && a.parentID === b.parentID
     && a.projectID === b.projectID && a.location.directory === b.location.directory
-    && a.fork?.sessionID === b.fork?.sessionID && a.time.updated === b.time.updated
+    && a.fork?.sessionID === b.fork?.sessionID
     && a.time.archived === b.time.archived
 }
 
@@ -130,18 +130,14 @@ export function indexProjects(server: string, metadata: readonly ProjectInfo[], 
 interface Branch {
   row: ChatRow
   group: ProjectRow
-  updated: number
-  pin: number
   forkOf?: string
   visitedFrom?: string
 }
 
-// Attaching the most important leaf first lifts its entire path. An already
+// First encounter gives new branches their initial position. An already
 // attached parent ends the walk; revisiting this walk breaks a malformed cycle.
 function attachBranches(chats: Map<string, Branch>) {
-  const recent = [...chats.values()].sort((a, b) =>
-    a.pin - b.pin || b.updated - a.updated || a.row.key.localeCompare(b.row.key))
-  for (const start of recent) {
+  for (const start of chats.values()) {
     let node = start
     while (!node.row.parent) {
       const { group, row, forkOf } = node
@@ -159,9 +155,47 @@ function attachBranches(chats: Map<string, Branch>) {
   }
 }
 
-export function buildTree(sources: readonly Source[], pinned: readonly string[] = []) {
+export type ChatOrder = Readonly<Record<string, readonly string[]>>
+
+// A project can change its Git ID. A fork, on the other hand, belongs to a
+// particular parent chat regardless of which folder the parent moves to.
+export function orderKey(parent: Row) {
+  return parent.sessionID === undefined ? `folder\n${projectPathKey(parent.server, parent.directory)}` : parent.key
+}
+
+function orderBranches(rows: Map<string, Row>, saved: ChatOrder, pinned: readonly string[]) {
+  const lifted = new Set<string>()
+  for (const id of pinned) {
+    let row = rows.get(id)
+    while (row?.parent && !lifted.has(row.key)) {
+      lifted.add(row.key)
+      row = rows.get(row.parent)
+    }
+  }
+
+  const additions = new Map<string, string[]>()
+  for (const parent of rows.values()) {
+    if (!parent.children.length) continue
+    const key = orderKey(parent)
+    const previous = saved[key]
+    if (!previous) additions.set(key, parent.children)
+    else {
+      const fresh = new Set(parent.children)
+      const known = previous.filter((id) => fresh.delete(id))
+      if (fresh.size) additions.set(key, [...fresh])
+      parent.children = fresh.size ? [...fresh, ...known] : known
+    }
+    // Pinning is a temporary overlay, not an edit to the underlying order.
+    if (lifted.size && parent.children.length > 1) {
+      const first = parent.children.filter((id) => lifted.has(id))
+      if (first.length) parent.children = first.concat(parent.children.filter((id) => !lifted.has(id)))
+    }
+  }
+  return { lifted, additions }
+}
+
+export function buildTree(sources: readonly Source[], pinned: readonly string[] = [], saved: ChatOrder = {}) {
   const rows = new Map<string, Row>()
-  const pins = new Map(pinned.map((key, index) => [key, index]))
   const chats = new Map<string, Branch>()
   const projectActivity = new Map<string, number>()
 
@@ -182,7 +216,7 @@ export function buildTree(sources: readonly Source[], pinned: readonly string[] 
       group.count++
       rows.set(key, row)
       chats.set(key, {
-        row, group, updated: chat.time.updated, pin: pins.get(key) ?? pins.size,
+        row, group,
         forkOf: chat.fork && sessionKey(server, chat.fork.sessionID),
       })
     }
@@ -204,7 +238,7 @@ export function buildTree(sources: readonly Source[], pinned: readonly string[] 
 
   attachBranches(chats)
   const projects = [...projectActivity].sort((a, b) => b[1] - a[1]).map(([key]) => key)
-  return { projects, rows }
+  return { projects, rows, ...orderBranches(rows, saved, pinned) }
 }
 
 export function ancestors(rows: ReadonlyMap<string, Row>, key: string) {

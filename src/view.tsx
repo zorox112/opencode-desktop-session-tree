@@ -3,7 +3,7 @@ import { createMemo, ErrorBoundary, For, Match, onCleanup, Show, Switch } from "
 import { ChatBadges } from "./chat-badges"
 import type { SidebarContext } from "./gui"
 import { createRowMenu } from "./menu"
-import { createProjectDrag } from "./project-drag"
+import { createRowDrag } from "./row-drag"
 import { branchBadge, type Badge } from "./status"
 import { projectPathKey, type ChatRow, type ProjectRow } from "./tree"
 import type { TreeState } from "./tree-state"
@@ -42,7 +42,7 @@ export function SessionTree(props: { ctx: SidebarContext; state: TreeState }) {
   const { indexes, tree, projects, current, currentPath, collapsed, toggle, statusOf } = state
   const { creating, createChat, archiving } = state.actions
   let pane!: HTMLDivElement
-  const drag = createProjectDrag(() => pane, projects, state.move)
+  const drag = createRowDrag(() => pane, state.siblings, state.move)
   const menu = createRowMenu(ctx, state)
   const extensions = createMemo(() => ctx.list(ChatBadges))
 
@@ -92,7 +92,7 @@ export function SessionTree(props: { ctx: SidebarContext; state: TreeState }) {
     const badge = createMemo(() => !expanded() && branchBadge(row(), tree().rows, true, statusOf))
     const createLabel = () => ctx.t("newIn", { name: row().title || row().directory })
     return (
-      <li class="ocft-project" classList={{ "ocft-dragging": drag.dragging() === props.id }}>
+      <li class="ocft-project" classList={{ "ocft-dragging": drag.isDragging(props.id) }}>
         <div
           class="ocft-row ocft-project-heading"
           classList={{ "ocft-current-project": currentPath().has(props.id), "ocft-selected": selected() }}
@@ -198,7 +198,7 @@ export function SessionTree(props: { ctx: SidebarContext; state: TreeState }) {
     }
     const disclosure = () => ctx.t(expanded() ? "collapse" : "expand", { name: name() })
     return (
-      <li class="ocft-node" style={{ "--ocft-depth": props.depth }}>
+      <li class="ocft-node" classList={{ "ocft-dragging": drag.isDragging(props.id) }} style={{ "--ocft-depth": props.depth }}>
         <div
           class="ocft-row ocft-chat"
           classList={{
@@ -226,10 +226,15 @@ export function SessionTree(props: { ctx: SidebarContext; state: TreeState }) {
             title={[name(), model()?.label, statusLabel()].filter(Boolean).join("\n")}
             aria-description={model()?.label}
             aria-current={active() ? "page" : undefined}
-            aria-keyshortcuts="Shift+F10"
-            onClick={() => state.actions.open(row())}
+            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Shift+F10"
+            onPointerDown={(event) => drag.start(event, props.id)}
+            onKeyDown={(event) => drag.keydown(event, props.id)}
+            onClick={(event) => {
+              if (drag.clicked(event)) state.actions.open(row())
+            }}
           >
-            <span class="ocft-model" data-family={model()?.family} title={model()?.label} aria-hidden="true">
+            <span class="ocft-model" data-family={model()?.family}
+              title={[model()?.label, ctx.t("reorderProject")].filter(Boolean).join("\n")} aria-hidden="true">
               <ui.Icon name={modelIcon()} size="small" />
               <Show when={model()?.fast}>
                 <svg class="ocft-fast" viewBox="0 0 8 11">
@@ -303,7 +308,7 @@ export function SessionTree(props: { ctx: SidebarContext; state: TreeState }) {
         {(marker) => (
           <div
             class="ocft-drop-line" aria-hidden="true"
-            style={{ top: `${marker().top}px` }} data-edge={marker().edge}
+            style={{ top: `${marker().top}px`, "inset-inline-start": `${marker().start}px` }} data-edge={marker().edge}
           />
         )}
       </Show>

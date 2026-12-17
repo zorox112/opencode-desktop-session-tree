@@ -49,6 +49,7 @@ Choose **Settings → General → Interface layout → Side tabs**. The sidebar 
 | Create a fork | Right-click a chat or fork with at least one message, then choose **Create fork**. OpenCode copies the full conversation and opens the new branch. |
 | Browse branches | Click a project name or the arrow beside a chat to collapse or expand it. Click the chat title to open it. The tree remembers collapsed branches and your last view. |
 | Reorder projects | Drag a folder icon or project name. The line marks where the project will land. Hold near an edge to scroll. Press **Esc** or drop outside the tree to cancel. |
+| Reorder chats | Drag a chat by its title or model icon within the project. Its forks move with it. Reorder forks under the same parent. Pinned branches stay above unpinned ones. |
 | Pin a branch | Choose **Pin in project** to move a chat and its parents to the top of the project. |
 | Archive a chat | Hover over the chat and click the archive icon, or right-click and choose **Archive**. Only this chat leaves the tree. Its active forks stay visible. |
 | Restore a chat | Click **Undo** in the notification, or go to **Settings → Archived chats** and click **Restore**. |
@@ -81,13 +82,14 @@ Hover over a chat or focus it with the keyboard to see the archive button and th
 | <kbd>←</kbd> / <kbd>→</kbd> | Collapse or expand a branch, or move to the parent or first child |
 | <kbd>Enter</kbd> | Open the focused chat |
 | <kbd>Shift</kbd> + <kbd>F10</kbd> | Open the menu for the focused project or chat |
-| <kbd>⌥</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> | Move the focused project up or down (Option / Alt) |
+| <kbd>⌥</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> | Move the focused project, chat or fork up or down (Option / Alt) |
 
 <details>
 <summary>How the tree groups and sorts chats</summary>
 
 - Project headings stay visible as you scroll through their chats. Dragging leaves branches open and changes the order only when you drop. The tree saves your project order and adds new projects at the top.
-- Recent activity moves a branch up together with its parents. Existing forks appear automatically when OpenCode provides `fork.sessionID`. If the parent is archived, missing or in another project, the fork stays visible at the project root. Restoring the parent puts its forks back underneath it.
+- The tree remembers your order across restarts. New chats and forks appear first at their level, below pinned branches. Messages and activity never move them.
+- Existing forks appear automatically when OpenCode provides `fork.sessionID`. If the parent is archived, missing or in another project, the fork stays visible at the project root. Restoring the parent puts its forks back underneath it.
 - The tree hides archived projects and subagent sessions. It combines active project IDs for the same folder on the same server. Git repositories without a first commit can share OpenCode's `global` ID, so the tree tracks those folders separately by path.
 
 </details>

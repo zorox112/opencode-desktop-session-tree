@@ -1,11 +1,11 @@
-import { createEffect, createSignal, onCleanup } from "solid-js"
-import { projectSlot, sameOrder, type Placement } from "./project-order"
+import { createEffect, createSelector, createSignal, onCleanup } from "solid-js"
+import { rowSlot, sameOrder, type Placement } from "./row-order"
 
-type Marker = { top: number; edge?: "top" | "bottom" }
+type Marker = { top: number; start: number; edge?: "top" | "bottom" }
 
-export function createProjectDrag(
+export function createRowDrag(
   pane: () => HTMLElement,
-  projects: () => readonly string[],
+  siblings: (source: string) => readonly string[],
   move: (source: string, target: Placement) => void,
 ) {
   const [drag, setDrag] = createSignal<{ keys: readonly string[]; source: string }>()
@@ -17,20 +17,20 @@ export function createProjectDrag(
   // Don't commit a drop against a different list after a server reconnect.
   createEffect(() => {
     const active = drag()
-    if (active && !sameOrder(active.keys, projects())) cancel?.()
+    if (active && !sameOrder(active.keys, siblings(active.source))) cancel?.()
   })
 
   function start(event: PointerEvent, source: string) {
     if (event.button !== 0 || !event.isPrimary || event.ctrlKey) return
     cancel?.()
     suppressClick = false
-    const keys = projects()
-    const from = keys.indexOf(source)
-    if (keys.length < 2 || from < 0 || (event.target as Element).closest(".ocft-chevron")) return
+    if ((event.target as Element).closest(".ocft-chevron")) return
     const handle = event.currentTarget as HTMLButtonElement
+    const item = handle.closest("li")!
+    const container = item.parentElement!
+    if (container.childElementCount < 2) return
+    const chat = item.classList.contains("ocft-node")
     const list = pane()
-    const groups = [...list.querySelectorAll<HTMLElement>(".ocft-roots > .ocft-project")]
-    const headings = groups.map((group) => group.firstElementChild!)
     const { pointerId, clientY } = event
     const listeners = new AbortController()
     const options = { signal: listeners.signal, capture: true }
@@ -40,7 +40,11 @@ export function createProjectDrag(
     let edgeSince = 0
     let edgeDirection = 0
     const initialScroll = list.scrollTop
-    let to = from
+    let from = -1
+    let to = -1
+    let keys: readonly string[] = []
+    let groups: Element[] = []
+    let start = 8
 
     function schedule() {
       if (drag() && !frame) frame = requestAnimationFrame(paint)
@@ -71,7 +75,9 @@ export function createProjectDrag(
       const bounds = list.getBoundingClientRect()
       const { clientX: x, clientY: y } = pointer
       const inside = x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom
-      if (!inside) {
+      // A drop on a different parent, project, or pin group is not a move.
+      if (!inside || (chat && (y < groups[0].getBoundingClientRect().top - 4
+        || y > groups[groups.length - 1].getBoundingClientRect().bottom + 4))) {
         edgeDirection = 0
         to = from
         setMarker(undefined)
@@ -79,13 +85,11 @@ export function createProjectDrag(
       }
       if (time !== undefined) scrollAtEdge(bounds, y, time)
 
-      // Sticky headings are the hit targets; the full project bounds give
-      // the actual gap. Neither the source nor the other groups move here.
-      const centers = headings.map((heading) => {
-        const rect = heading.getBoundingClientRect()
+      // Hit-test headings, but draw the gap after the entire subtree.
+      to = rowSlot(groups.length, (index) => {
+        const rect = groups[index].firstElementChild!.getBoundingClientRect()
         return (rect.top + rect.bottom) / 2
-      })
-      to = projectSlot(centers, y, from, to)
+      }, y, from, to)
       if (to === from) {
         setMarker(undefined)
         return
@@ -96,10 +100,11 @@ export function createProjectDrag(
       const line = above === undefined ? below : below === undefined ? above : (above + below) / 2
       // A project can be taller than the viewport. Keep the indicator
       // visible at the edge without extending the scrollable area.
-      const offset = Math.max(4, Math.min(line - bounds.top, bounds.height - 4))
+      const topLimit = chat ? list.querySelector(".ocft-project-heading")!.clientHeight + 2 : 4
+      const offset = Math.max(topLimit, Math.min(line - bounds.top, bounds.height - 4))
       const top = Math.round(list.scrollTop + offset)
       const edge = line < bounds.top ? "top" : line > bounds.bottom ? "bottom" : undefined
-      if (marker()?.top !== top || marker()?.edge !== edge) setMarker({ top, edge })
+      if (marker()?.top !== top || marker()?.edge !== edge) setMarker({ top, start, edge })
     }
 
     function finish(commit = false) {
@@ -109,7 +114,7 @@ export function createProjectDrag(
       cancel = undefined
       setMarker(undefined)
       try {
-        if (!commit || to === from || !sameOrder(keys, projects())) return
+        if (!commit || to === from || !handle.isConnected || !sameOrder(keys, siblings(source))) return
         // Keep scroll anchoring off through the DOM move. Otherwise Chromium
         // compensates for removing the source above the viewport on release.
         const scroll = list.scrollTop
@@ -130,7 +135,16 @@ export function createProjectDrag(
       if (!suppressClick) {
         if (Math.abs(next.clientY - clientY) < 6) return
         suppressClick = true
-        if (!sameOrder(keys, projects())) return finish()
+        // Avoid scanning the DOM on ordinary clicks. The reorderable group
+        // is contiguous, but can exclude pinned siblings at the same level.
+        keys = siblings(source)
+        from = to = keys.indexOf(source)
+        if (from < 0 || keys.length < 2 || !handle.isConnected) return finish()
+        const children = Array.from(container.children)
+        const offset = children.indexOf(item) - from
+        if (offset < 0 || offset + keys.length > children.length) return finish()
+        groups = children.slice(offset, offset + keys.length)
+        if (chat) start = parseFloat(getComputedStyle(handle).paddingInlineStart)
         setDrag({ keys, source })
       }
       pointer = next
@@ -165,7 +179,8 @@ export function createProjectDrag(
     event.preventDefault()
     event.stopPropagation()
     const up = event.key === "ArrowUp"
-    const neighbor = projects()[projects().indexOf(key) + (up ? -1 : 1)]
+    const keys = siblings(key)
+    const neighbor = keys[keys.indexOf(key) + (up ? -1 : 1)]
     if (!neighbor) return
     const handle = event.currentTarget as HTMLButtonElement
     move(key, { key: neighbor, side: up ? "before" : "after" })
@@ -175,6 +190,7 @@ export function createProjectDrag(
 
   return {
     dragging: () => drag()?.source,
+    isDragging: createSelector(() => drag()?.source),
     marker, start, keydown,
     // Chromium dispatches a click on the captured button even after a drop.
     clicked: (event: MouseEvent) => !suppressClick || event.detail === 0,
