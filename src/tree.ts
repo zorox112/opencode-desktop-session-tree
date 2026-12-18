@@ -39,6 +39,7 @@ export type Row = ProjectRow | SectionRow | ChatRow
 export type Sections = Readonly<Record<string, readonly {
   key: string
   title: string
+  parent?: string
   chats: readonly string[]
 }[]>>
 
@@ -172,7 +173,7 @@ function orderBranches(rows: Map<string, Row>, saved: ChatOrder, pinned: readonl
   const lifted = new Set<string>()
   for (const id of pinned) {
     let row = rows.get(id)
-    while (row?.parent && !lifted.has(row.key)) {
+    while (row?.parent && !row.section && !lifted.has(row.key)) {
       lifted.add(row.key)
       row = rows.get(row.parent)
     }
@@ -180,7 +181,7 @@ function orderBranches(rows: Map<string, Row>, saved: ChatOrder, pinned: readonl
 
   const additions = new Map<string, string[]>()
   for (const parent of rows.values()) {
-    if (!parent.children.length) continue
+    if (parent.section || !parent.children.length) continue
     const key = orderKey(parent)
     const previous = saved[key]
     if (!previous) additions.set(key, parent.children)
@@ -199,38 +200,62 @@ function orderBranches(rows: Map<string, Row>, saved: ChatOrder, pinned: readonl
   return { lifted, additions }
 }
 
-// Sections partition the project's ordered roots, never the edges of a fork
-// tree. Removing a section therefore also restores the original project order.
-function applySections(rows: Map<string, Row>, projects: string[], sections: Sections) {
+// Keep section headings and root chats in a single folder order. Older orders
+// have no headings, so their existing sections start above the known chats.
+function attachSections(rows: Map<string, Row>, projects: string[], sections: Sections) {
+  const grouped: ProjectRow[] = []
   for (const id of projects) {
     const project = rows.get(id) as ProjectRow
     const entries = sections[projectPathKey(project.server, project.directory)]
     if (!entries?.length) continue
     const owners = new Map<string, SectionRow>()
-    const children: string[] = []
+    const groups = new Map<string, SectionRow>()
     for (const entry of entries) {
       if (rows.has(entry.key)) continue
       const section: SectionRow = {
-        key: entry.key, title: entry.title, section: true, parent: id, server: project.server,
+        key: entry.key, title: entry.title, section: true, parent: entry.parent ?? id, server: project.server,
         directory: project.directory, children: [], count: 0,
       }
       rows.set(entry.key, section)
-      children.push(entry.key)
+      groups.set(entry.key, section)
       for (const root of entry.chats) owners.set(root, section)
     }
     for (const key of project.children) {
       const root = rows.get(key) as ChatRow
       // Active children of an archived root can temporarily appear at this level.
       const owner = owners.get(root.forkOf ?? key)
-      if (!owner) children.push(key)
-      else {
+      if (owner) {
         root.parent = owner.key
-        owner.children.push(key)
         owner.count++
       }
     }
-    project.children = children
+    // Resolve each path once. A missing or cyclic link must not hide a branch
+    // or let ancestor walks leave this project.
+    const resolved = new Set<SectionRow>()
+    for (const group of groups.values()) {
+      if (resolved.has(group)) continue
+      const path = new Set<SectionRow>()
+      let current = group
+      while (!resolved.has(current)) {
+        path.add(current)
+        const parent = groups.get(current.parent)
+        if (!parent || path.has(parent)) {
+          current.parent = id
+          break
+        }
+        current = parent
+      }
+      // Record parents first, then roll up conversation counts from the leaves.
+      for (const section of [...path].reverse()) resolved.add(section)
+    }
+    for (const group of [...resolved].reverse()) {
+      const parent = groups.get(group.parent)
+      if (parent) parent.count += group.count
+    }
+    project.children = [...groups.keys(), ...project.children]
+    grouped.push(project)
   }
+  return grouped
 }
 
 // Only whole conversations may cross section boundaries, within one project.
@@ -240,7 +265,7 @@ export function sectionTransfer(rows: ReadonlyMap<string, Row>, source: string, 
   if (!chat?.sessionID || chat.forkOf || !chat.parent || !target || target.sessionID !== undefined) return
   const parent = rows.get(chat.parent)
   if (!parent || parent.sessionID !== undefined || parent.key === destination) return
-  if ((parent.parent ?? parent.key) !== (target.parent ?? target.key)) return
+  if (parent.server !== target.server || parent.directory !== target.directory) return
   return { project: projectPathKey(target.server, target.directory), section: target.section ? target.key : undefined }
 }
 
@@ -288,8 +313,23 @@ export function buildTree(
 
   attachBranches(chats)
   const projects = [...projectActivity].sort((a, b) => b[1] - a[1]).map(([key]) => key)
+  const grouped = attachSections(rows, projects, sections)
   const order = orderBranches(rows, saved, pinned)
-  applySections(rows, projects, sections)
+  // Only the project level mixes headings with chats. Within sections keep
+  // two independently ordered groups: subsections first, then conversations.
+  for (const project of grouped) {
+    const ordered = project.children
+    project.children = []
+    for (const key of ordered) {
+      const row = rows.get(key)!
+      if (row.parent === project.key) project.children.push(key)
+      else if (row.section) rows.get(row.parent)!.children.push(key)
+    }
+    for (const key of ordered) {
+      const row = rows.get(key)!
+      if (!row.section && row.parent !== project.key) rows.get(row.parent!)!.children.push(key)
+    }
+  }
   return { projects, rows, ...order }
 }
 

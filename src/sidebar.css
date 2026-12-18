@@ -213,7 +213,7 @@
 .ocft-project-heading :is(.ocft-label, .ocft-server) { margin-inline-start: var(--ocft-gap); }
 .ocft-tree:not(.ocft-reordering) .ocft-project-heading:is(:hover, .ocft-selected) .ocft-name { background: var(--ocft-hover); }
 .ocft-project-heading .ocft-name:not([aria-expanded], .ocft-movable) { cursor: default; }
-.ocft-project-heading .ocft-movable { touch-action: none; }
+.ocft-row .ocft-movable { touch-action: none; }
 .ocft-movable .ocft-grip, .ocft-movable:not([aria-expanded]) { cursor: grab; }
 .ocft-movable:is(:hover, :focus-visible) .ocft-grip > * { display: none; }
 .ocft-movable:is(:hover, :focus-visible) .ocft-grip::before {
@@ -232,7 +232,7 @@
   background: var(--ocft-hover);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ocft-focus) 45%, transparent);
 }
-.ocft-dragging .ocft-grip { color: var(--ocft-focus); }
+.ocft-dragging > .ocft-row .ocft-grip { color: var(--ocft-focus); }
 .ocft-dragging > ul { opacity: 0.6; }
 .ocft-drop-line {
   position: absolute;
@@ -273,12 +273,11 @@
   font-weight: 500;
 }
 .ocft-section-heading .ocft-chevron { margin-inline-end: calc(-1 * var(--ocft-gap)); }
-.ocft-section-heading .ocft-name > svg { color: var(--ocft-subtle); }
 .ocft-row.ocft-section-heading .ocft-more {
   inset-inline-end: var(--ocft-badge);
   opacity: var(--ocft-reveal);
 }
-.ocft-section-heading:is(:hover, .ocft-selected) { background: var(--ocft-hover); }
+.ocft-tree:not(.ocft-reordering) .ocft-section-heading:is(:hover, .ocft-selected) { background: var(--ocft-hover); }
 .ocft-section-heading.ocft-active { background: var(--ocft-selected); }
 .ocft-empty-section {
   margin-inline: calc(var(--ocft-indent) + var(--ocft-arrow)) 5px;
@@ -296,7 +295,7 @@
 }
 .ocft-drop-target > .ocft-empty-section { color: var(--ocft-text); border-color: transparent; }
 
-/* Top-level model marks align with the project label. Only forks indent further. */
+/* Keep nested sections and forks on the same guides. */
 .ocft-children > li {
   position: relative;
   --ocft-indent: min((var(--ocft-depth, 0) + 1) * var(--ocft-step), 30%);

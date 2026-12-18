@@ -171,36 +171,46 @@ export function SessionTree(props: { ctx: SidebarContext; state: TreeState }) {
           </button>
         </div>
         <Show when={hasChats() && expanded()}>
-          <ul class="ocft-children">
-            <For each={row().children}>{(id) => tree().rows.get(id)?.section
-              ? <Section id={id} /> : <ChatBranch id={id} depth={0} />}</For>
-          </ul>
+          <GroupChildren ids={row().children} depth={0} />
         </Show>
       </li>
     )
   }
 
-  function Section(props: { id: string }) {
+  function GroupChildren(props: { ids: string[]; depth: number }) {
+    return (
+      <ul class="ocft-children">
+        <For each={props.ids}>{(id) => tree().rows.get(id)?.section
+          ? <Section id={id} depth={props.depth} /> : <ChatBranch id={id} depth={props.depth} />}</For>
+      </ul>
+    )
+  }
+
+  function Section(props: { id: string; depth: number }) {
     const row = () => tree().rows.get(props.id) as SectionRow
     const expanded = () => !collapsed(props.id)
     const selected = () => menu.isSelected(props.id)
     const actions = () => ctx.t("sectionActions", { name: row().title })
     const badge = createMemo(() => !expanded() && branchBadge(row(), tree().rows, true, statusOf))
     return (
-      <li class="ocft-section" data-section={props.id} data-container={props.id}
-        classList={{ "ocft-drop-target": drag.isDestination(props.id) }}>
+      <li class="ocft-section" data-section={props.id} data-container={props.id} style={{ "--ocft-depth": props.depth }}
+        classList={{ "ocft-drop-target": drag.isDestination(props.id), "ocft-dragging": drag.isDragging(props.id) }}>
         <div class="ocft-row ocft-section-heading"
           classList={{ "ocft-selected": selected(), "ocft-active": !expanded() && currentPath().has(props.id) }}
           onContextMenu={(event) => menu.show(event, row())}
           onKeyDown={(event) => menu.keydown(event, row)}>
-          <button type="button" class="ocft-name" aria-expanded={expanded()} aria-keyshortcuts="Shift+F10"
-            title={`${row().title}\n${ctx.t("sectionHint")}`} onClick={() => toggle(props.id)}>
+          <button type="button" class="ocft-name ocft-movable" aria-expanded={expanded()}
+            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Shift+F10"
+            title={`${row().title}\n${ctx.t("sectionHint")}`}
+            onPointerDown={(event) => drag.start(event, props.id)}
+            onKeyDown={(event) => drag.keydown(event, props.id)}
+            onClick={(event) => { if (drag.clicked(event)) toggle(props.id) }}>
             <span class="ocft-chevron" aria-hidden="true">
               <ui.Icon name={expanded() ? "chevron-down" : "chevron-right"} size="small" />
             </span>
-            <ui.Icon name="sessions-stack" />
+            <span class="ocft-grip" title={ctx.t("reorderProject")}><ui.Icon name="sessions-stack" /></span>
             <span class="ocft-label" dir="auto">{row().title}</span>
-            <span class="ocft-count">{row().children.length}</span>
+            <span class="ocft-count">{row().count}</span>
             <ShellMark id={props.id} />
             <Show when={badge()}>
               {(item) => <StatusMark state={item().status} label={badgeTitle(item())} />}
@@ -213,9 +223,7 @@ export function SessionTree(props: { ctx: SidebarContext; state: TreeState }) {
         </div>
         <Show when={expanded()}>
           <Show when={row().children.length} fallback={<div class="ocft-empty-section">{ctx.t("emptySection")}</div>}>
-            <ul class="ocft-children">
-              <For each={row().children}>{(id) => <ChatBranch id={id} depth={1} />}</For>
-            </ul>
+            <GroupChildren ids={row().children} depth={props.depth + 1} />
           </Show>
         </Show>
       </li>

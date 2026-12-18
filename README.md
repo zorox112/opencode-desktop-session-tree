@@ -50,9 +50,10 @@ Choose **Settings → General → Interface layout → Side tabs**. The sidebar 
 | Browse branches | Click a project name or the arrow beside a chat to collapse or expand it. Click the chat title to open it. The tree remembers collapsed branches and your last view. |
 | Reorder projects | Drag a folder icon or project name. The line marks where the project will land. Hold near an edge to scroll. Press **Esc** or drop outside the tree to cancel. |
 | Reorder chats | Drag a chat by its title or model icon within the project. Its forks move with it. Reorder forks under the same parent. Pinned branches stay above unpinned ones. |
-| Create a section | Choose **… → Create section** on a project, then enter a name. The section starts empty. |
-| Move a conversation | Drag the root chat onto a section in the same project. The whole branch moves together; forks cannot be detached. Drop it on the project heading to move it back. |
-| Manage a section | Click its name to collapse it. Use **…** to rename or remove it. Removing the section returns its chats to the project. |
+| Create a section | Choose **… → Create section** on a project or **… → Create subsection** on a section. Enter a name. The section starts empty. |
+| Move a section | Drag its title up or down. At the project level, sections can sit between chats. Inside a section, subsections come before chats. To nest, drag right over another section until it highlights. Drop on the project heading to return to the top level. Chats and subsections move with it. |
+| Move a conversation | Drop a root chat on the center of a section heading to move the whole branch inside. At the project level, use the top or bottom edge of a sibling heading to place a chat beside it. Forks cannot be detached. Drop on the project heading to move the branch back. |
+| Manage a section | Click its name to collapse it. Use **…** to rename or remove it. Removing a section moves its chats and subsections up one level. |
 | Pin a branch | Choose **Pin in project** to move a chat and its parents to the top of the project. |
 | Archive a chat | Hover over the chat and click the archive icon, or right-click and choose **Archive**. Only this chat leaves the tree. Its active forks stay visible. |
 | Restore a chat | Click **Undo** in the notification, or go to **Settings → Archived chats** and click **Restore**. |
@@ -86,7 +87,7 @@ Hover over a chat or focus it with the keyboard to see the archive button and th
 | <kbd>←</kbd> / <kbd>→</kbd> | Collapse or expand a branch, or move to the parent or first child |
 | <kbd>Enter</kbd> | Open the focused chat |
 | <kbd>Shift</kbd> + <kbd>F10</kbd> | Open the menu for the focused project or chat |
-| <kbd>⌥</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> | Move the focused project, chat or fork up or down (Option / Alt) |
+| <kbd>⌥</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> | Move the focused project, section, chat or fork up or down (Option / Alt) |
 
 <details>
 <summary>How the tree groups and sorts chats</summary>

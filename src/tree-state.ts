@@ -84,11 +84,16 @@ export function createTreeState(ctx: SidebarContext) {
   const projectActions = createProjectActions(ctx, () => groups().hidden)
 
   function move(source: string, target: Placement) {
-    const parent = tree().rows.get(source)?.parent
+    const row = tree().rows.get(source)
+    if (!row) return
+    const parent = row.parent
     if (!parent) {
       const next = moveRow(order(), source, target)
       if (next) savedOrder.set(next)
       return
+    }
+    if (row.section && tree().rows.get(target.key)?.parent !== parent) {
+      return sectionActions.transfer(source, target.key, target.side)
     }
     if (!siblings(source).includes(target.key)) return
     const key = orderKey(tree().rows.get(parent)!)
@@ -104,8 +109,9 @@ export function createTreeState(ctx: SidebarContext) {
     if (!row) return []
     if (!row.parent) return projects()
     const parent = rows.get(row.parent)!
-    const children = rows.get(parent.children[0])?.section
-      ? parent.children.filter((id) => !rows.get(id)?.section) : parent.children
+    const children = parent.section
+      ? parent.children.filter((id) => rows.get(id)?.section === row.section)
+      : parent.children
     if (!lifted.size) return children
     const first = lifted.has(source)
     return children.filter((id) => lifted.has(id) === first)

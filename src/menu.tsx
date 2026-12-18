@@ -95,14 +95,14 @@ export function createRowMenu(ctx: SidebarContext, state: TreeState) {
     items[(next + items.length) % items.length]?.focus()
   }
 
-  function Item(props: { action: Action; disabled?: boolean }) {
+  function Item(props: { action: Action; disabled?: boolean; label?: "newSubsection" }) {
     const choose = () => {
       const row = selected()
       const action = props.action
       close()
       if (!row) return
       if (action === "newSection" || action === "renameSection") {
-        if (row.sessionID === undefined) void state.sectionActions.edit(row)
+        if (row.sessionID === undefined) void state.sectionActions.edit(row, action === "renameSection")
       } else if (action === "removeSection") {
         if (row.sessionID === undefined && row.section) state.sectionActions.remove(row)
       } else if (action === "hideProject") {
@@ -112,7 +112,7 @@ export function createRowMenu(ctx: SidebarContext, state: TreeState) {
       } else if (row.sessionID !== undefined) void run(action, row)
     }
     const label = () => props.action === "newChat" ? "untitled"
-      : props.action === "fork" && pending() ? "forking" : props.action
+      : props.action === "fork" && pending() ? "forking" : props.label ?? props.action
     return (
       <button
         type="button" role="menuitem" disabled={props.disabled}
@@ -139,6 +139,7 @@ export function createRowMenu(ctx: SidebarContext, state: TreeState) {
         <Show when={selected()} keyed>
           {(row) => row.sessionID === undefined ? row.section ? (
             <>
+              <Item action="newSection" label="newSubsection" />
               <Item action="renameSection" />
               <Item action="removeSection" />
             </>

@@ -1,9 +1,11 @@
 import { batch } from "solid-js"
 import type { SidebarContext } from "./gui"
-import { projectPathKey, sectionTransfer, type ProjectRow, type Row, type SectionRow } from "./tree"
+import { moveRow, type Placement } from "./row-order"
+import { removeSection, sectionDestination } from "./section-order"
+import { orderKey, projectPathKey, sectionTransfer, type ProjectRow, type Row, type SectionRow } from "./tree"
 
 export function createSectionActions(ctx: SidebarContext, rows: () => ReadonlyMap<string, Row>) {
-  const { sections, view } = ctx.stores
+  const { sections, chatOrder, view } = ctx.stores
 
   function expand(key: string) {
     if (view.value.collapsed.includes(key)) view.update((draft) => {
@@ -11,16 +13,17 @@ export function createSectionActions(ctx: SidebarContext, rows: () => ReadonlyMa
     })
   }
 
-  async function edit(row: ProjectRow | SectionRow) {
+  async function edit(row: ProjectRow | SectionRow, rename: boolean) {
+    const action = rename ? "renameSection" : row.section ? "newSubsection" : "newSection"
     const title = (await ctx.dialogs.prompt({
-      title: ctx.t(row.section ? "renameSection" : "newSection"),
+      title: ctx.t(action),
       placeholder: ctx.t("sectionName"),
-      value: row.section ? row.title : "",
-      submit: ctx.t(row.section ? "save" : "newSection"),
+      value: rename ? row.title : "",
+      submit: ctx.t(rename ? "save" : action),
     }))?.trim()
     if (!title || ctx.signal.aborted || !rows().has(row.key)) return
     const project = projectPathKey(row.server, row.directory)
-    if (row.section) {
+    if (rename) {
       sections.update((draft) => {
         const section = draft[project]?.find((item) => item.key === row.key)
         if (section) section.title = title
@@ -31,7 +34,7 @@ export function createSectionActions(ctx: SidebarContext, rows: () => ReadonlyMa
     batch(() => {
       sections.update((draft) => {
         draft[project] ??= []
-        draft[project].unshift({ key, title, chats: [] })
+        draft[project].unshift({ key, title, chats: [], ...(row.section && { parent: row.key }) })
       })
       expand(row.key)
     })
@@ -42,15 +45,49 @@ export function createSectionActions(ctx: SidebarContext, rows: () => ReadonlyMa
 
   function remove(row: SectionRow) {
     const project = projectPathKey(row.server, row.directory)
-    sections.update((draft) => {
-      const remaining = draft[project]?.filter((item) => item.key !== row.key)
-      if (remaining?.length) draft[project] = remaining
-      else delete draft[project]
+    const key = orderKey(row)
+    const promoted = row.children.filter(id => rows().get(id)?.section)
+    const children = new Set(promoted)
+    batch(() => {
+      sections.update((draft) => {
+        const remaining = removeSection(draft[project] ?? [], row.key)
+        if (!remaining) return
+        if (remaining.length) draft[project] = remaining
+        else delete draft[project]
+      })
+      chatOrder.update((draft) => {
+        const order = draft[key]
+        if (!order?.includes(row.key)) return
+        draft[key] = order.flatMap(id => id === row.key ? promoted : children.has(id) ? [] : [id])
+      })
+      expand(row.key)
     })
-    expand(row.key)
   }
 
-  function transfer(source: string, destination: string) {
+  function transfer(source: string, destination: string, side?: Placement["side"]) {
+    const item = rows().get(source)
+    if (item?.section) {
+      const target = rows().get(destination)
+      if (!target || target.sessionID !== undefined || target.server !== item.server || target.directory !== item.directory) return
+      const project = projectPathKey(item.server, item.directory)
+      const key = orderKey(item)
+      const next = sectionDestination(sections.value[project] ?? [], source, target.section ? target.key : undefined, side)
+      if (!next) return
+      batch(() => {
+        sections.update((draft) => {
+          const entry = draft[project].find(entry => entry.key === source)!
+          if (next.parent) entry.parent = next.parent
+          else delete entry.parent
+        })
+        chatOrder.update((draft) => {
+          const order = draft[key] ?? []
+          if (!side) draft[key] = [source, ...order.filter(id => id !== source)]
+          else draft[key] = moveRow(order, source, { key: destination, side }) ?? order
+        })
+        if (!side) expand(destination)
+      })
+      return
+    }
     const change = sectionTransfer(rows(), source, destination)
     if (!change) return
     batch(() => {
